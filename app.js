@@ -311,8 +311,8 @@ function logSet(set) {
 }
 const gtgKg = ex => QUICK_KG.includes(ex) ? (S.settings.gtgKg[ex] || 0) : 0;
 function gtgWarn(reps, v = gtgV()) { const m = maxBw("pullup", v); return m > 0 && reps > 0.6 * m; }
-function quickSet(ex) {
-  const reps = S.settings.gtg[ex], kg = gtgKg(ex);
+function quickSet(ex, n) {   // n: reps from the pacer, else the usual groove set
+  const reps = n || S.settings.gtg[ex], kg = gtgKg(ex);
   const v = ex === "pullup" ? gtgV() : 0;
   const warn = ex === "pullup" && !kg && gtgWarn(reps, v), max = maxBw("pullup", v);   // judged on the max before this set
   const pr = logSet({ t: stamp(), ex, reps, kg, v, gtg: true });
@@ -1542,9 +1542,112 @@ function quickBar() {
     <div class="qseg">${["pullup", "pushup", "kneeraise", "legraise"].map(e => `<button data-qex="${e}" class="${e === ex ? "on" : ""}">${EX[e].short || EX[e].name}</button>`).join("")}</div>
     <div class="qrow"><div class="qst"><button data-gstep="${ex}:-1" aria-label="Fewer reps" ${n <= 1 ? "disabled" : ""}>−</button><b>${n}</b><button data-gstep="${ex}:1" aria-label="More reps">+</button><small>reps</small></div>
       ${QUICK_KG.includes(ex) ? `<div class="qst"><button data-gkg="${ex}:-1" aria-label="Less weight" ${kg <= 0 ? "disabled" : ""}>−</button><b>${kg ? "+" + fmtKg(kg) : 0}</b><button data-gkg="${ex}:1" aria-label="More weight">+</button><small>kg</small></div>` : ""}</div>
-    <button class="qadd ${warn ? "warn" : ""}" data-quick="${ex}">Add ${n} ${v ? "L-sit " : ""}${one}${kg ? ` +${fmtKg(kg)} kg` : ""}</button>
+    <div class="qacts"><button class="qpace" data-pace="${ex}" aria-label="Pace this set with a tempo gauge"><svg viewBox="0 0 18 22" aria-hidden="true"><rect x="5" y="1" width="8" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="10" width="4" height="9" rx="1" fill="currentColor"/></svg>Pace</button>
+    <button class="qadd ${warn ? "warn" : ""}" data-quick="${ex}">Add ${n} ${v ? "L-sit " : ""}${one}${kg ? ` +${fmtKg(kg)} kg` : ""}</button></div>
     ${warn ? `<p class="qwarn">That's over 60% of your max — groove sets should feel easy.</p>` : ""}</div>`;
 }
+
+// ---------- pacer (v47): a full-screen gauge that rises as you lift and sinks as you lower, so each rep runs at a set tempo ----------
+// Seconds for each part of a rep. "top" exercises start at the top (push-ups, squats, lunges: you lower first).
+const TEMPO = { pullup: [2, 1, 3, 1], kneeraise: [2, 1, 3, 1], legraise: [2, 1, 3, 1], pushup: [2, 1, 3, 1], squat: [2, 1, 3, 1], lunge: [2, 1, 3, 1] };   // up, hold top, down, hold bottom
+const PACE_TOP = ["pushup", "squat", "lunge"];
+const tempoOf = ex => { const t = (S.settings.tempo || {})[ex]; return Array.isArray(t) && t.length === 4 ? t : TEMPO[ex] || [2, 1, 3, 1]; };
+let pace = null;   // { ex, target, t: [up, top, down, bot], at (ms into the set), last (perf time), paused, lead (ms left), done, phase }
+const easeIO = x => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2;   // slow start, smooth middle, slow stop: like a controlled rep
+function paceSteps(p) {   // the parts of one rep in order, with where the bar is going
+  const [up, top, down, bot] = p.t.map(s => s * 1000);
+  const U = { k: "up", d: up, w: "Lift" }, T = { k: "top", d: top, w: "Hold" }, D = { k: "down", d: down, w: "Lower" }, B = { k: "bot", d: bot, w: PACE_TOP.includes(p.ex) ? "Hold" : "Reset" };
+  return (PACE_TOP.includes(p.ex) ? [D, B, U, T] : [U, T, D, B]).filter(s => s.d > 0);
+}
+function paceAt(p) {   // where we are: rep number, part of the rep, bar height 0..1, seconds left in the part
+  const steps = paceSteps(p), rep = steps.reduce((a, s) => a + s.d, 0) || 1, n = Math.floor(p.at / rep);
+  let r = p.at - n * rep, i = 0;
+  while (i < steps.length - 1 && r >= steps[i].d) { r -= steps[i].d; i++; }
+  const s = steps[i], x = r / s.d, h = s.k === "up" ? easeIO(x) : s.k === "down" ? 1 - easeIO(x) : s.k === "top" ? 1 : 0;
+  return { n, s, h, left: Math.max(0, Math.ceil((s.d - r) / 1000)), i };
+}
+function paceTone(f, len = .12, vol = .18) {   // a soft cue: higher for lift, lower for lower; no buzz
+  if (S.settings.paceSound === false) return;
+  try { if (!beepCtx) return; const o = beepCtx.createOscillator(), g = beepCtx.createGain(), t0 = beepCtx.currentTime;
+    o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + len); o.connect(g); g.connect(beepCtx.destination); o.start(t0); o.stop(t0 + len); } catch (e) {}
+}
+function paceOpen(ex) {
+  unlockBeep();
+  const n = S.settings.gtg[ex] || (S.settings.ranges[ex] || [8])[0] || 8;
+  pace = { ex, target: n, t: tempoOf(ex).slice(), at: 0, last: 0, paused: false, lead: 3000, done: false, phase: "" };
+  paceDraw(true); $("#pace").hidden = false; keepAwake(true);
+  requestAnimationFrame(paceLoop);
+}
+function paceClose() {
+  pace = null; $("#pace").hidden = true; $("#pace").innerHTML = "";
+  if (!wodDay().wodRun) keepAwake(false);
+}
+function paceLoop(now) {
+  const p = pace; if (!p || $("#pace").hidden) return;
+  const dt = p.last ? Math.min(250, now - p.last) : 0; p.last = now;
+  if (!p.paused && !p.done) {
+    if (p.lead > 0) { const was = Math.ceil(p.lead / 1000); p.lead -= dt; const is = Math.ceil(p.lead / 1000);
+      if (is !== was) paceTone(is > 0 ? 520 : 880, .14, .25); }
+    else {
+      p.at += dt; const a = paceAt(p);
+      if (a.n >= p.target) { p.at = p.target * paceSteps(p).reduce((x, s) => x + s.d, 0); p.done = true; beep(2, 990); paceDraw(true); }
+      else { const ph = a.n + ":" + a.i; if (ph !== p.phase) { if (p.phase) paceTone(a.s.k === "up" ? 760 : a.s.k === "down" ? 440 : 600, .1, .12); p.phase = ph; } }
+    }
+  }
+  paceDraw(false);
+  requestAnimationFrame(paceLoop);
+}
+const paceReps = p => p.done ? p.target : p.lead > 0 ? 0 : Math.min(p.target, paceAt(p).n);
+function paceDraw(full) {
+  const p = pace, el = $("#pace"); if (!p || !el) return;
+  if (full) {
+    const ex = EX[p.ex], [up, top, down, bot] = p.t, one = n => n + " " + ex.one + (n === 1 ? "" : "s");
+    const st = (k, i, label) => `<div class="pst"><small>${label}</small><span><button data-ptempo="${i}:-0.5" aria-label="Shorter ${label}" ${p.t[i] <= 0 ? "disabled" : ""}>−</button><b>${p.t[i]}s</b><button data-ptempo="${i}:0.5" aria-label="Longer ${label}" ${p.t[i] >= 8 ? "disabled" : ""}>+</button></span></div>`;
+    el.innerHTML = `<div class="pace-card" role="dialog" aria-modal="true" aria-label="Pacer for ${esc(ex.name)}">
+      <div class="pace-head"><div><b>${esc(ex.short || ex.name)}</b><small>${PACE_TOP.includes(p.ex) ? "Start at the top" : "Start at the bottom"} · ${up}s up · ${down}s down</small></div>
+        <button class="x" data-pclose aria-label="Close the pacer">×</button></div>
+      <div class="pace-mid">
+        <div class="pace-side"><div class="pace-rep"><b id="pc-n">0</b><small>/ ${p.target}</small></div>
+          <div class="pace-word" id="pc-word" aria-live="polite">Get set</div><div class="pace-left" id="pc-left"></div>
+          <div class="pace-tgt"><button data-ptarget="-1" aria-label="One rep fewer" ${p.target <= 1 ? "disabled" : ""}>−</button><span>${p.target} reps</span><button data-ptarget="1" aria-label="One rep more">+</button></div></div>
+        <div class="pgauge" id="pc-gauge" aria-hidden="true"><div class="pgauge-tk"><i></i><i></i><i></i></div><div class="pgauge-fill" id="pc-fill"></div><div class="pgauge-line" id="pc-line"></div><div class="pgauge-lead" id="pc-lead"></div></div>
+      </div>
+      ${p.done ? `<div class="pace-done"><b>Set done.</b><span>${p.target} slow, clean reps.</span></div>
+        <div class="pace-btns"><button class="pbtn" data-pagain>Again</button><button class="pbtn main" data-plog="${p.target}">Log ${one(p.target)}</button></div>`
+      : `<div class="pace-tempo">${st("up", 0, "Up")}${st("top", 1, "Top")}${st("down", 2, "Down")}${st("bot", 3, "Bottom")}</div>
+        <div class="pace-btns"><button class="pbtn" data-ppause>${p.paused ? "Resume" : "Pause"}</button><button class="pbtn" data-psound aria-pressed="${S.settings.paceSound !== false}">${S.settings.paceSound === false ? "Sound off" : "Sound on"}</button><button class="pbtn main" data-pstop>Stop &amp; log</button></div>`}
+    </div>`;
+  }
+  const fill = $("#pc-fill"), line = $("#pc-line"), g = $("#pc-gauge"); if (!fill) return;
+  let h, word, left = "", dir = "";
+  if (p.lead > 0) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Get set"; left = String(Math.ceil(p.lead / 1000)); }
+  else if (p.done) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Done"; }
+  else { const a = paceAt(p); h = a.h; word = a.s.w; left = String(a.left); dir = a.s.k; }
+  fill.style.transform = `scaleY(${h.toFixed(4)})`; line.style.bottom = `calc(${(h * 100).toFixed(2)}% - 2px)`;
+  g.dataset.dir = dir; g.classList.toggle("paused", p.paused);
+  $("#pc-lead").textContent = p.lead > 0 ? left : "";
+  const w = p.paused ? "Paused" : word; if ($("#pc-word").textContent !== w) $("#pc-word").textContent = w;
+  $("#pc-left").textContent = p.lead > 0 || p.done || p.paused ? "" : left;
+  $("#pc-n").textContent = paceReps(p);
+}
+function paceClick(d) {
+  const p = pace; if (!p) return false;
+  if (d.pclose !== undefined) { paceClose(); return true; }
+  if (d.ppause !== undefined) { unlockBeep(); p.paused = !p.paused; paceDraw(true); return true; }
+  if (d.psound !== undefined) { S.settings.paceSound = S.settings.paceSound === false; save(); unlockBeep(); paceDraw(true); return true; }
+  if (d.ptempo) { const [i, s] = d.ptempo.split(":").map(Number), t = Math.max(0, Math.min(8, p.t[i] + s));
+    if (t === 0 && (i === 0 || i === 2)) return true;   // up and down need some time
+    const a = p.lead > 0 ? null : paceAt(p); p.t[i] = t;
+    if (a) p.at = a.n * paceSteps(p).reduce((x, q) => x + q.d, 0);   // tempo change: carry on from the start of this rep
+    S.settings.tempo = Object.assign({}, S.settings.tempo, { [p.ex]: p.t.slice() }); save(); paceDraw(true); return true; }
+  if (d.ptarget) { p.target = Math.max(1, p.target + Number(d.ptarget)); paceDraw(true); return true; }
+  if (d.pagain !== undefined) { unlockBeep(); Object.assign(p, { at: 0, lead: 3000, done: false, paused: false, phase: "" }); paceDraw(true); return true; }
+  if (d.pstop !== undefined) { const n = paceReps(p); if (!n) { paceClose(); toast("Stopped. Nothing logged."); return true; }
+    p.done = true; p.target = n; paceDraw(true); return true; }
+  if (d.plog) { const ex = p.ex, n = Number(d.plog); paceClose(); quickSet(ex, n); return true; }
+  return false;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && pace && !pace.done && !pace.paused) { pace.paused = true; paceDraw(true); } });
 
 // --- charts (inline SVG) ---
 function lineChart(points, opts = {}) {      // points: [{ x: label, y, tag }]
@@ -1886,7 +1989,7 @@ document.addEventListener("touchend", e => {
   const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y, el = touch.el, quick = Date.now() - touch.at < 700; touch = null;
   if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || !el.closest) return;
   const row = el.closest(".wmv"); if (row) { if (dx > 0 && !row.classList.contains("on")) row.click(); return; }   // swipe a move right: done
-  if (!$("#modal").hidden || !$("#sheet").hidden) return;
+  if (!$("#modal").hidden || !$("#sheet").hidden || !$("#pace").hidden) return;
   if (el.closest(".wcar, .hcar, .chips, .qseg, .seg, .qtype, .looks, .tiles, input, select, textarea")) return;   // these slide or scroll sideways themselves
   const i = seqIndex(), j = i + (dx < 0 ? 1 : -1);
   if (j >= 0 && j < SWIPE_SEQ.length) goSeq(j, dx < 0 ? 1 : -1);
@@ -1896,6 +1999,8 @@ document.addEventListener("touchend", e => {
 document.addEventListener("click", e => {
   const b = e.target.closest("button, [data-muscle], [data-goday], #suit, #restgo"); if (!b) return;
   const d = b.dataset;
+  if (!$("#pace").hidden) { paceClick(d); return; }   // the pacer covers the screen
+  if (d.pace) { paceOpen(d.pace); return; }
   if (d.muscle) { muscleInfo(d.muscle); return; }
   if (d.ptab) { const was = seqIndex(); S.settings.progTab = d.ptab; save(); slideIn(seqIndex() >= was ? 1 : -1); render(); return; }
   if (d.tab) { const was = seqIndex(); tab = d.tab; slideIn(seqIndex() >= was ? 1 : -1); render(); window.scrollTo(0, 0); return; }
@@ -2037,7 +2142,7 @@ function syncA11y() {
 new MutationObserver(() => { if (!a11yQueued) { a11yQueued = true; queueMicrotask(syncA11y); } })
   .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 syncA11y();
-document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("#modal").hidden) { $("#modal").hidden = true; render(); } else if (!$("#sheet").hidden) closeSheet(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("#pace").hidden) paceClose(); else if (!$("#modal").hidden) { $("#modal").hidden = true; render(); } else if (!$("#sheet").hidden) closeSheet(); } });
 // service worker: check for a new version whenever the app comes back to the screen, and reload once it takes over
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   const hadSW = !!navigator.serviceWorker.controller;
