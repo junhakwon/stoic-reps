@@ -1550,9 +1550,20 @@ function quickBar() {
 
 // ---------- pacer (v47): a full-screen gauge that rises as you lift and sinks as you lower, so each rep runs at a set tempo ----------
 // Seconds for each part of a rep. "top" exercises start at the top (push-ups, squats, lunges: you lower first).
-const TEMPO = { pullup: [2, 1, 3, 1], kneeraise: [2, 1, 3, 1], legraise: [2, 1, 3, 1], pushup: [2, 1, 3, 1], squat: [2, 1, 3, 1], lunge: [2, 1, 3, 1] };   // up, hold top, down, hold bottom
+// Beginner tempos [up, hold top, down, hold bottom] in seconds, from coaching guides (v49): a slow 3 s lowering every rep,
+// a real pause so nothing bounces or swings, a steady (not explosive) lift. Leg raises get the longest bottom pause: that's where swinging starts.
+const TEMPO = { pullup: [2, 1, 3, 1.5], pushup: [2, 0.5, 3, 1], kneeraise: [1.5, 1, 3, 1.5], legraise: [2, 1, 3, 2], squat: [2, 0.5, 3, 1], lunge: [2, 0.5, 3, 1] };
+const CUES = {   // what to think about in each part: up, top, down, bottom
+  pullup: ["Pull elbows down, chest to the bar", "Chin over. Squeeze", "Slow. Fight the drop", "Dead hang. Shoulders set, no kip"],
+  pushup: ["Push the floor away", "Arms straight, body a plank", "Elbows at 45°, slow", "Hover just off the floor"],
+  kneeraise: ["Knees up, curl the hips", "Squeeze the abs", "Slow, don't drop", "Still. Kill the swing"],
+  legraise: ["Legs straight, lift with the abs", "Hold it, ankles together", "Slow, don't drop", "Still. Kill the swing"],
+  squat: ["Drive through the heels", "Stand tall", "Hips back, chest up", "Hold. Knees out"],
+  lunge: ["Drive through the front heel", "Stand tall", "Back knee down, slow", "Hold. Front knee over the foot"],
+};
+const TEMPO_V = 2;   // bump to put everyone back on the recommended tempos
 const PACE_TOP = ["pushup", "squat", "lunge"];
-const tempoOf = ex => { const t = (S.settings.tempo || {})[ex]; return Array.isArray(t) && t.length === 4 ? t : TEMPO[ex] || [2, 1, 3, 1]; };
+const tempoOf = ex => { if (S.settings.tempoV !== TEMPO_V) { S.settings.tempo = {}; S.settings.tempoV = TEMPO_V; save(); } const t = (S.settings.tempo || {})[ex]; return Array.isArray(t) && t.length === 4 ? t : TEMPO[ex] || [2, 1, 3, 1]; };
 let pace = null;   // { ex, target, t: [up, top, down, bot], at (ms into the set), last (perf time), paused, lead (ms left), done, phase }
 const easeIO = x => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2;   // slow start, smooth middle, slow stop: like a controlled rep
 function paceSteps(p) {   // the parts of one rep in order, with where the bar is going
@@ -1612,13 +1623,14 @@ function paceDraw(full) {
         <button class="x" data-pclose aria-label="Close the pacer">×</button></div>
       <div class="pace-mid">
         <div class="pace-side"><div class="pace-rep"><b id="pc-n">0</b><small>/ ${p.target}</small></div>
-          <div class="pace-word" id="pc-word" aria-live="polite">Get set</div><div class="pace-left" id="pc-left"></div>
+          <div class="pace-word" id="pc-word" aria-live="polite">Get set</div><div class="pace-left" id="pc-left"></div><div class="pace-cue" id="pc-cue"></div>
           <div class="pace-tgt"><button data-ptarget="-1" aria-label="One rep fewer" ${p.target <= 1 ? "disabled" : ""}>−</button><span>${p.target} reps</span><button data-ptarget="1" aria-label="One rep more">+</button></div></div>
         <div class="pgauge" id="pc-gauge" aria-hidden="true"><div class="pgauge-tk"><i></i><i></i><i></i></div><canvas id="pc-cv"></canvas><div class="pgauge-lead" id="pc-lead"></div></div>
       </div>
       ${p.done ? `<div class="pace-done"><b>Set done.</b><span>${p.target} slow, clean reps.</span></div>
         <div class="pace-btns"><button class="pbtn" data-pagain>Again</button><button class="pbtn main" data-plog="${p.target}">Log ${one(p.target)}</button></div>`
-      : `<div class="pace-tempo">${st("up", 0, "Up")}${st("top", 1, "Top")}${st("down", 2, "Down")}${st("bot", 3, "Bottom")}</div>
+      : `<div class="pace-rec"><span>${String(p.t) === String(TEMPO[p.ex]) ? "✓ Recommended for beginners" : "Your own tempo"}</span>${String(p.t) === String(TEMPO[p.ex]) ? "" : `<button data-prec>Use recommended</button>`}</div>
+        <div class="pace-tempo">${st("up", 0, "Up")}${st("top", 1, "Top")}${st("down", 2, "Down")}${st("bot", 3, "Bottom")}</div>
         <div class="pace-btns"><button class="pbtn" data-ppause>${p.paused ? "Resume" : "Pause"}</button><button class="pbtn" data-psound aria-pressed="${S.settings.paceSound !== false}">${S.settings.paceSound === false ? "Sound off" : "Sound on"}</button><button class="pbtn main" data-pstop>Stop &amp; log</button></div>`}
     </div>`;
   }
@@ -1628,6 +1640,8 @@ function paceDraw(full) {
   else if (p.done) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Done"; }
   else { const a = paceAt(p); h = a.h; word = a.s.w; left = String(a.left); dir = a.s.k; }
   liquid(g, h, dir, p.paused);
+  const cue = p.lead > 0 ? (CUES[p.ex] || [])[PACE_TOP.includes(p.ex) ? 1 : 3] || "" : p.done || p.paused ? "" : (CUES[p.ex] || [])[["up", "top", "down", "bot"].indexOf(dir)] || "";
+  if ($("#pc-cue").textContent !== cue) $("#pc-cue").textContent = cue;
   g.dataset.dir = dir; g.classList.toggle("paused", p.paused);
   $("#pc-lead").textContent = p.lead > 0 ? left : "";
   const w = p.paused ? "Paused" : word; if ($("#pc-word").textContent !== w) $("#pc-word").textContent = w;
@@ -1644,6 +1658,8 @@ function paceClick(d) {
     const a = p.lead > 0 ? null : paceAt(p); p.t[i] = t;
     if (a) p.at = a.n * paceSteps(p).reduce((x, q) => x + q.d, 0);   // tempo change: carry on from the start of this rep
     S.settings.tempo = Object.assign({}, S.settings.tempo, { [p.ex]: p.t.slice() }); save(); paceDraw(true); return true; }
+  if (d.prec !== undefined) { const a = p.lead > 0 ? null : paceAt(p); p.t = TEMPO[p.ex].slice(); if (a) p.at = a.n * paceSteps(p).reduce((x, q) => x + q.d, 0);
+    const t = Object.assign({}, S.settings.tempo); delete t[p.ex]; S.settings.tempo = t; save(); paceDraw(true); return true; }
   if (d.ptarget) { p.target = Math.max(1, p.target + Number(d.ptarget)); paceDraw(true); return true; }
   if (d.pagain !== undefined) { unlockBeep(); Object.assign(p, { at: 0, lead: 3000, done: false, paused: false, phase: "" }); paceDraw(true); return true; }
   if (d.pstop !== undefined) { const n = paceReps(p); if (!n) { paceClose(); toast("Stopped. Nothing logged."); return true; }
@@ -1653,14 +1669,14 @@ function paceClick(d) {
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && pace && !pace.done && !pace.paused) { pace.paused = true; paceDraw(true); } });
 
-// the liquid: a spring follows the pace (so it never jerks), the surface sloshes with the speed, bubbles rise, color drifts up/down
+// the liquid: a spring follows the pace (so it never jerks), the surface ripples with the speed, color drifts up/down
 let liq = null;
 function liquid(g, target, dir, paused) {
   const cv = g.querySelector("canvas"); if (!cv) return;
   const now = performance.now(), W = g.clientWidth, H = g.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1);
   if (!liq || liq.cv !== cv) {
     const css = getComputedStyle(g), col = c => { const x = document.createElement("i"); x.style.color = c; document.body.appendChild(x); const v = getComputedStyle(x).color; x.remove(); return (v.match(/[0-9.]+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
-    liq = { cv, ctx: cv.getContext("2d"), y: target, v: 0, slosh: 0, mix: dir === "down" ? 1 : 0, t: now, bub: [],
+    liq = { cv, ctx: cv.getContext("2d"), y: target, v: 0, slosh: 0, mix: dir === "down" ? 1 : 0, t: now,
       up: col(css.getPropertyValue("--accent").trim() || "#d9a441"), dn: [90, 169, 230], ink: col(css.getPropertyValue("--text").trim() || "#fff") };
   }
   const L = liq, dt = Math.min(.05, (now - L.t) / 1000); L.t = now;
@@ -1671,7 +1687,7 @@ function liquid(g, target, dir, paused) {
   L.mix += ((dir === "down" ? 1 : dir === "up" ? 0 : L.mix) - L.mix) * Math.min(1, dt * 2.5);
   const rgb = L.up.map((u, i) => Math.round(u + (L.dn[i] - u) * L.mix)), cs = a => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
   const x = L.ctx; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-  const level = H - Math.max(0, Math.min(1, L.y)) * H, ts = now / 1000, amp = 2.5 + L.slosh * 9, tilt = Math.max(-1, Math.min(1, L.v * 1.5)) * 6;
+  const level = H - Math.max(0, Math.min(1, L.y)) * H, ts = now / 1000, amp = 1.2 + L.slosh * 4.5, tilt = Math.max(-1, Math.min(1, L.v * 1.5)) * 4;
   const surf = px => level + Math.sin(px / W * Math.PI * 2 + ts * 2.6) * amp * .6 + Math.sin(px / W * Math.PI * 3.4 - ts * 3.7) * amp * .4 + (px / W - .5) * tilt;
   // back wave (paler), then the body
   x.beginPath(); x.moveTo(0, H); for (let px = 0; px <= W; px += 3) x.lineTo(px, surf(W - px) + 3); x.lineTo(W, H); x.closePath(); x.fillStyle = cs(.28); x.fill();
@@ -1680,11 +1696,6 @@ function liquid(g, target, dir, paused) {
   // glowing surface line
   x.save(); x.shadowColor = cs(1); x.shadowBlur = 14 + L.slosh * 10; x.lineWidth = 3; x.strokeStyle = `rgba(${L.ink.join(",")},.9)`;
   x.beginPath(); for (let px = 0; px <= W; px += 3) px ? x.lineTo(px, surf(px)) : x.moveTo(px, surf(px)); x.stroke(); x.restore();
-  // bubbles rise inside the liquid, faster while lifting
-  if (!paused && L.y > .04 && L.bub.length < 14 && Math.random() < dt * (3 + L.slosh * 10)) L.bub.push({ x: 8 + Math.random() * (W - 16), y: H + 4, r: 1.5 + Math.random() * 3, s: 30 + Math.random() * 50, w: Math.random() * 6 });
-  x.fillStyle = "rgba(255,255,255,.35)";
-  L.bub = L.bub.filter(b => { if (!paused) b.y -= b.s * dt * (1 + L.slosh); const top = surf(b.x); if (b.y < top + b.r) return false;
-    x.beginPath(); x.arc(b.x + Math.sin(b.y / 14 + b.w) * 2, b.y, b.r, 0, Math.PI * 2); x.fill(); return true; });
 }
 
 // --- charts (inline SVG) ---
