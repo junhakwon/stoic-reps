@@ -824,12 +824,12 @@ html[data-look] .hslide .runcard::before, html[data-look] .hslide .runcard::afte
 .pgauge-tk i:nth-child(1) { bottom: 25%; } .pgauge-tk i:nth-child(2) { bottom: 50%; width: 34px; } .pgauge-tk i:nth-child(3) { bottom: 75%; }
 .pgauge-lead { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 64px; font-weight: 800; z-index: 2; }
 .pgauge.paused { opacity: .55; }
-.pace-tempo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.pst { background: var(--card); border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pace-tempo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pst { background: var(--card); border-radius: 14px; padding: 6px 6px 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .pst small { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .pst span { display: flex; align-items: center; gap: 2px; }
 .pst b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; font-size: 15px; }
-.pst button { width: 30px; height: 34px; font-size: 18px; }
+.pst button { width: 40px; height: 40px; font-size: 20px; }
 .pace-btns { display: flex; gap: 8px; }
 .pbtn { flex: 1; min-height: 54px; border-radius: 14px; background: var(--card2); color: var(--text); font-size: 16px; font-weight: 800; }
 .pbtn.main { flex: 1.4; background: var(--accent); color: var(--accent-ink); }
@@ -844,3 +844,6 @@ html[data-look] .hslide .runcard::before, html[data-look] .hslide .runcard::afte
 [data-look="gotham"] .pbtn { font-family: var(--label); font-weight: 600; text-transform: uppercase; letter-spacing: .07em; font-size: 18px; }
 [data-look="gotham"] .pbtn.main { background: linear-gradient(100deg, #e8126a, #ff2d7a 55%, #ff5a8f); color: #fff; border-radius: 0; transform: skewX(-8deg); box-shadow: -4px 4px 0 var(--cyan); }
 [data-look="gotham"] .pgauge { border-radius: 0; box-shadow: inset 0 0 0 2px rgba(120, 110, 255, .45), -4px 4px 0 var(--cyan); }
+#pc-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pgauge-tk { z-index: 1; }
+.pace-card { height: 100%; }

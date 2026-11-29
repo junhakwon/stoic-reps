@@ -401,7 +401,8 @@ function undoLast() {
 // ---------- rest timer: counts down after a working set; beeps (and buzzes where the phone allows) at zero ----------
 let rest = null, restT = 0, beepCtx = null;
 function unlockBeep() {   // iPhone only plays sound from a context first touched during a tap
-  try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state === "suspended") beepCtx.resume(); } catch (e) {}
+  try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state !== "running") beepCtx.resume();
+    const b = beepCtx.createBufferSource(); b.buffer = beepCtx.createBuffer(1, 1, 22050); b.connect(beepCtx.destination); b.start(0); } catch (e) {}   // a silent blip during the tap wakes iOS audio
 }
 function startRest(sec) { if (!(sec > 0)) return; rest = { end: Date.now() + sec * 1000 }; clearInterval(restT); restT = setInterval(tickRest, 250); tickRest(); }
 function stopRest() { rest = null; clearInterval(restT); $("#rest").hidden = true; }
@@ -1566,20 +1567,23 @@ function paceAt(p) {   // where we are: rep number, part of the rep, bar height 
   const s = steps[i], x = r / s.d, h = s.k === "up" ? easeIO(x) : s.k === "down" ? 1 - easeIO(x) : s.k === "top" ? 1 : 0;
   return { n, s, h, left: Math.max(0, Math.ceil((s.d - r) / 1000)), i };
 }
-function paceTone(f, len = .12, vol = .18) {   // a soft cue: higher for lift, lower for lower; no buzz
+function paceTone(f, len = .22, vol = .55) {   // a soft cue: higher for lift, lower for lower; no buzz
   if (S.settings.paceSound === false) return;
   try { if (!beepCtx) return; const o = beepCtx.createOscillator(), g = beepCtx.createGain(), t0 = beepCtx.currentTime;
-    o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + len); o.connect(g); g.connect(beepCtx.destination); o.start(t0); o.stop(t0 + len); } catch (e) {}
+    o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .015); g.gain.exponentialRampToValueAtTime(.001, t0 + len); o.connect(g); g.connect(beepCtx.destination); o.start(t0); o.stop(t0 + len); } catch (e) {}
+}
+function paceAudio(on) {   // iPhone: "playback" plays through the silent switch (and pauses music while open); "auto" gives it back
+  try { if (navigator.audioSession) navigator.audioSession.type = on && S.settings.paceSound !== false ? "playback" : "auto"; } catch (e) {}
 }
 function paceOpen(ex) {
-  unlockBeep();
+  paceAudio(true); unlockBeep();
   const n = S.settings.gtg[ex] || (S.settings.ranges[ex] || [8])[0] || 8;
   pace = { ex, target: n, t: tempoOf(ex).slice(), at: 0, last: 0, paused: false, lead: 3000, done: false, phase: "" };
   paceDraw(true); $("#pace").hidden = false; keepAwake(true);
   requestAnimationFrame(paceLoop);
 }
 function paceClose() {
-  pace = null; $("#pace").hidden = true; $("#pace").innerHTML = "";
+  paceAudio(false); liq = null; pace = null; $("#pace").hidden = true; $("#pace").innerHTML = "";
   if (!wodDay().wodRun) keepAwake(false);
 }
 function paceLoop(now) {
@@ -1610,7 +1614,7 @@ function paceDraw(full) {
         <div class="pace-side"><div class="pace-rep"><b id="pc-n">0</b><small>/ ${p.target}</small></div>
           <div class="pace-word" id="pc-word" aria-live="polite">Get set</div><div class="pace-left" id="pc-left"></div>
           <div class="pace-tgt"><button data-ptarget="-1" aria-label="One rep fewer" ${p.target <= 1 ? "disabled" : ""}>−</button><span>${p.target} reps</span><button data-ptarget="1" aria-label="One rep more">+</button></div></div>
-        <div class="pgauge" id="pc-gauge" aria-hidden="true"><div class="pgauge-tk"><i></i><i></i><i></i></div><div class="pgauge-fill" id="pc-fill"></div><div class="pgauge-line" id="pc-line"></div><div class="pgauge-lead" id="pc-lead"></div></div>
+        <div class="pgauge" id="pc-gauge" aria-hidden="true"><div class="pgauge-tk"><i></i><i></i><i></i></div><canvas id="pc-cv"></canvas><div class="pgauge-lead" id="pc-lead"></div></div>
       </div>
       ${p.done ? `<div class="pace-done"><b>Set done.</b><span>${p.target} slow, clean reps.</span></div>
         <div class="pace-btns"><button class="pbtn" data-pagain>Again</button><button class="pbtn main" data-plog="${p.target}">Log ${one(p.target)}</button></div>`
@@ -1618,12 +1622,12 @@ function paceDraw(full) {
         <div class="pace-btns"><button class="pbtn" data-ppause>${p.paused ? "Resume" : "Pause"}</button><button class="pbtn" data-psound aria-pressed="${S.settings.paceSound !== false}">${S.settings.paceSound === false ? "Sound off" : "Sound on"}</button><button class="pbtn main" data-pstop>Stop &amp; log</button></div>`}
     </div>`;
   }
-  const fill = $("#pc-fill"), line = $("#pc-line"), g = $("#pc-gauge"); if (!fill) return;
+  const g = $("#pc-gauge"); if (!g) return;
   let h, word, left = "", dir = "";
   if (p.lead > 0) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Get set"; left = String(Math.ceil(p.lead / 1000)); }
   else if (p.done) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Done"; }
   else { const a = paceAt(p); h = a.h; word = a.s.w; left = String(a.left); dir = a.s.k; }
-  fill.style.transform = `scaleY(${h.toFixed(4)})`; line.style.bottom = `calc(${(h * 100).toFixed(2)}% - 2px)`;
+  liquid(g, h, dir, p.paused);
   g.dataset.dir = dir; g.classList.toggle("paused", p.paused);
   $("#pc-lead").textContent = p.lead > 0 ? left : "";
   const w = p.paused ? "Paused" : word; if ($("#pc-word").textContent !== w) $("#pc-word").textContent = w;
@@ -1634,7 +1638,7 @@ function paceClick(d) {
   const p = pace; if (!p) return false;
   if (d.pclose !== undefined) { paceClose(); return true; }
   if (d.ppause !== undefined) { unlockBeep(); p.paused = !p.paused; paceDraw(true); return true; }
-  if (d.psound !== undefined) { S.settings.paceSound = S.settings.paceSound === false; save(); unlockBeep(); paceDraw(true); return true; }
+  if (d.psound !== undefined) { S.settings.paceSound = S.settings.paceSound === false; save(); paceAudio(true); unlockBeep(); if (S.settings.paceSound) paceTone(760); paceDraw(true); return true; }
   if (d.ptempo) { const [i, s] = d.ptempo.split(":").map(Number), t = Math.max(0, Math.min(8, p.t[i] + s));
     if (t === 0 && (i === 0 || i === 2)) return true;   // up and down need some time
     const a = p.lead > 0 ? null : paceAt(p); p.t[i] = t;
@@ -1648,6 +1652,40 @@ function paceClick(d) {
   return false;
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && pace && !pace.done && !pace.paused) { pace.paused = true; paceDraw(true); } });
+
+// the liquid: a spring follows the pace (so it never jerks), the surface sloshes with the speed, bubbles rise, color drifts up/down
+let liq = null;
+function liquid(g, target, dir, paused) {
+  const cv = g.querySelector("canvas"); if (!cv) return;
+  const now = performance.now(), W = g.clientWidth, H = g.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (!liq || liq.cv !== cv) {
+    const css = getComputedStyle(g), col = c => { const x = document.createElement("i"); x.style.color = c; document.body.appendChild(x); const v = getComputedStyle(x).color; x.remove(); return (v.match(/[0-9.]+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
+    liq = { cv, ctx: cv.getContext("2d"), y: target, v: 0, slosh: 0, mix: dir === "down" ? 1 : 0, t: now, bub: [],
+      up: col(css.getPropertyValue("--accent").trim() || "#d9a441"), dn: [90, 169, 230], ink: col(css.getPropertyValue("--text").trim() || "#fff") };
+  }
+  const L = liq, dt = Math.min(.05, (now - L.t) / 1000); L.t = now;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  // critically damped spring toward the pace: smooth, a hair behind, no snapping
+  const k = 90, c = 2 * Math.sqrt(k); L.v += (k * (target - L.y) - c * L.v) * dt; L.y += L.v * dt;
+  L.slosh += (Math.min(1, Math.abs(L.v) * 2.2) - L.slosh) * Math.min(1, dt * 3);   // waves build while moving, calm while holding
+  L.mix += ((dir === "down" ? 1 : dir === "up" ? 0 : L.mix) - L.mix) * Math.min(1, dt * 2.5);
+  const rgb = L.up.map((u, i) => Math.round(u + (L.dn[i] - u) * L.mix)), cs = a => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+  const x = L.ctx; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  const level = H - Math.max(0, Math.min(1, L.y)) * H, ts = now / 1000, amp = 2.5 + L.slosh * 9, tilt = Math.max(-1, Math.min(1, L.v * 1.5)) * 6;
+  const surf = px => level + Math.sin(px / W * Math.PI * 2 + ts * 2.6) * amp * .6 + Math.sin(px / W * Math.PI * 3.4 - ts * 3.7) * amp * .4 + (px / W - .5) * tilt;
+  // back wave (paler), then the body
+  x.beginPath(); x.moveTo(0, H); for (let px = 0; px <= W; px += 3) x.lineTo(px, surf(W - px) + 3); x.lineTo(W, H); x.closePath(); x.fillStyle = cs(.28); x.fill();
+  const gr = x.createLinearGradient(0, level - 10, 0, H); gr.addColorStop(0, cs(.95)); gr.addColorStop(1, cs(.45));
+  x.beginPath(); x.moveTo(0, H); for (let px = 0; px <= W; px += 3) x.lineTo(px, surf(px)); x.lineTo(W, H); x.closePath(); x.fillStyle = gr; x.fill();
+  // glowing surface line
+  x.save(); x.shadowColor = cs(1); x.shadowBlur = 14 + L.slosh * 10; x.lineWidth = 3; x.strokeStyle = `rgba(${L.ink.join(",")},.9)`;
+  x.beginPath(); for (let px = 0; px <= W; px += 3) px ? x.lineTo(px, surf(px)) : x.moveTo(px, surf(px)); x.stroke(); x.restore();
+  // bubbles rise inside the liquid, faster while lifting
+  if (!paused && L.y > .04 && L.bub.length < 14 && Math.random() < dt * (3 + L.slosh * 10)) L.bub.push({ x: 8 + Math.random() * (W - 16), y: H + 4, r: 1.5 + Math.random() * 3, s: 30 + Math.random() * 50, w: Math.random() * 6 });
+  x.fillStyle = "rgba(255,255,255,.35)";
+  L.bub = L.bub.filter(b => { if (!paused) b.y -= b.s * dt * (1 + L.slosh); const top = surf(b.x); if (b.y < top + b.r) return false;
+    x.beginPath(); x.arc(b.x + Math.sin(b.y / 14 + b.w) * 2, b.y, b.r, 0, Math.PI * 2); x.fill(); return true; });
+}
 
 // --- charts (inline SVG) ---
 function lineChart(points, opts = {}) {      // points: [{ x: label, y, tag }]
