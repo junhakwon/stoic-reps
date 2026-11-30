@@ -9,13 +9,18 @@ const EX = {
   lunge:  { name: "Lunges",   one: "lunge",   step: 2.5, perLeg: true },
   kneeraise: { name: "Hanging knee raises", short: "Knee raises", one: "hanging knee raise", step: 2.5 },
   legraise: { name: "Hanging leg raises", short: "Leg raises", one: "hanging leg raise", step: 2.5 },
+  lsit: { name: "L-sit hold", short: "L-sit", one: "second", step: 2.5, hold: true },   // reps = seconds held
 };
 const QUICK_KG = ["pullup", "kneeraise", "legraise"];   // quick sets that can carry added weight
 const PUSH_VAR = ["Floor", "Feet up", "Backpack"];   // push-up variations, easiest first
 const PULL_VAR = ["Standard", "L-sit"];              // pull-up types; each keeps its own max, records and progression
-const VARS = { pullup: PULL_VAR, pushup: PUSH_VAR };
-const varName = (ex, v) => ex === "pullup" ? PULL_VAR[v] : PUSH_VAR[v].toLowerCase();
-const gtgV = () => ((S.settings.gtgVar || {}).pullup) || 0;   // type used by the quick pull-up button
+const LSIT_VAR = ["Tuck", "One leg", "Full"];   // L-sit levels, easiest first
+const VARS = { pullup: PULL_VAR, pushup: PUSH_VAR, lsit: LSIT_VAR };
+const QUICK_VAR = ["pullup", "lsit"];   // quick sets with a type picker
+const isHold = ex => !!(EX[ex] && EX[ex].hold);
+const repWord = (ex, n) => isHold(ex) ? n + " s" : n + " " + EX[ex].one + (n === 1 ? "" : "s");
+const varName = (ex, v) => ex === "pushup" ? PUSH_VAR[v].toLowerCase() : VARS[ex][v];
+const gtgV = (ex = "pullup") => ((S.settings.gtgVar || {})[ex]) || 0;   // type used by the quick button (pull-up, L-sit)
 const KEY = "stoicreps.v1";   // kept from the old name: your logs live under this key, so it must never change
 const BODYWEIGHT_DEFAULT = 67;
 
@@ -24,8 +29,8 @@ function defaults() {
     v: 1,
     settings: {
       theme: "dark",
-      ranges: { pullup: { bw: [10, 15], wt: [5, 8] }, pushup: [15, 25], squat: [10, 15], lunge: [10, 12], kneeraise: [10, 15], legraise: [8, 12] },
-      gtg: { pullup: 6, pushup: 10, kneeraise: 10, legraise: 6 }, // usual grease-the-groove set
+      ranges: { pullup: { bw: [10, 15], wt: [5, 8] }, pushup: [15, 25], squat: [10, 15], lunge: [10, 12], kneeraise: [10, 15], legraise: [8, 12], lsit: [10, 20] },
+      gtg: { pullup: 6, pushup: 10, kneeraise: 10, legraise: 6, lsit: 10 }, // usual grease-the-groove set
       gtgKg: { pullup: 0, kneeraise: 0, legraise: 0 },         // added kg on the quick set
       rest: { bw: 120, wt: 180 },
       quickEx: "pullup",                           // exercise picked in the quick-add bar                  // rest timer after a working set, seconds (0 = off)
@@ -113,6 +118,7 @@ function range(ex, kg) {
 // one number per load so loads can be compared: push-up variation first, then added kg
 const loadVal = s => (VARS[s.ex] ? (s.v || 0) * 1000 : 0) + (s.kg || 0);
 function loadText(ex, kg, v) {
+  if (isHold(ex)) return " s" + (VARS[ex] ? " " + varName(ex, v || 0).toLowerCase() : "");
   const parts = [];
   if (VARS[ex] && v) parts.push(varName(ex, v));
   if (kg > 0) parts.push(`+${fmtKg(kg)} kg`);
@@ -132,10 +138,12 @@ function sessionsRaw(ex, beforeToday) {   // working sets (not grease-the-groove
   return Object.keys(by).sort().map(d => ({ d, sets: by[d] }));
 }
 function stepUp(ex, kg, v) {
+  if (ex === "lsit") return { kg: 0, v: Math.min(2, v + 1) };
   if (ex === "pushup") { if (v < 2) return { kg: v + 1 === 2 ? 5 : 0, v: v + 1 }; return { kg: kg + 2.5, v: 2 }; }
   return { kg: kg + EX[ex].step, v: ex === "pullup" ? v : 0 };
 }
 function stepDown(ex, kg, v) {
+  if (ex === "lsit") return { kg: 0, v: Math.max(0, v - 1) };
   if (ex === "pushup") { if (v === 2 && kg > 5) return { kg: kg - 2.5, v: 2 }; if (v > 0) return { kg: 0, v: v - 1 }; return { kg: 0, v: 0 }; }
   return { kg: Math.max(0, kg - EX[ex].step), v: ex === "pullup" ? v : 0 };
 }
@@ -146,7 +154,7 @@ function suggestRaw(ex, today) {
   const ss = sessions(ex, today);
   if (!ss.length) {
     const r = range(ex, 0);
-    return { sets: 3, reps: r[0], kg: 0, v: 0, kind: "start", text: `Start: 3 × ${r[0]}` };
+    return { sets: 3, reps: r[0], kg: 0, v: 0, kind: "start", text: `Start: 3 × ${r[0]}${isHold(ex) ? loadText(ex, 0, 0) : ""}` };
   }
   const last = ss[ss.length - 1], lastSet = last.sets[last.sets.length - 1];
   const L = loadVal(lastSet), kg = lastSet.kg || 0, v = lastSet.v || 0;
@@ -296,7 +304,7 @@ function suitUp(n) {
   clearTimeout(suitT); suitT = setTimeout(() => { el.hidden = true; }, 2600);
 }
 function logSet(set) {
-  const pv = set.ex === "pullup" ? (set.v || 0) : 0, prBw = maxBw(set.ex, pv);
+  const pv = QUICK_VAR.includes(set.ex) ? (set.v || 0) : 0, prBw = maxBw(set.ex, pv);
   const prior = setsOf(set.ex).filter(s => (s.v || 0) === (set.v || 0));
   const before = streak(), first = !logDay && !activeDays().has(dayKey());
   if (!logDay && dayKey(set.t) === dayKey()) startRound(set.ex, null, set.gtg, set.t);
@@ -304,19 +312,21 @@ function logSet(set) {
   flashAt = Date.now(); flashM = musclesOf(set); afterLog(before, first, set);
   // records
   let pr = null;
-  if (!set.kg && (set.v || 0) === pv && set.reps > prBw) pr = `${set.reps} ${pv ? "L-sit " : ""}${EX[set.ex].one}s unbroken. Your best ever.`;
+  if (isHold(set.ex)) { if (set.reps > prBw) pr = `${set.reps} s ${varName(set.ex, pv).toLowerCase()} L-sit. Your longest hold.`; }
+  else if (!set.kg && (set.v || 0) === pv && set.reps > prBw) pr = `${set.reps} ${pv ? "L-sit " : ""}${EX[set.ex].one}s unbroken. Your best ever.`;
   else if (set.kg > 0 && !prior.some(s => s.kg >= set.kg && s.reps >= set.reps)) pr = `${set.reps} × +${fmtKg(set.kg)} kg is a new ${EX[set.ex].one} record.`;
   flashWord = pr ? "NEW PR!" : set.gtg ? "THWIP!" : ["POW!", "WHAM!", "BAM!"][S.sets.length % 3];
   return pr;
 }
 const gtgKg = ex => QUICK_KG.includes(ex) ? (S.settings.gtgKg[ex] || 0) : 0;
 function gtgWarn(reps, v = gtgV()) { const m = maxBw("pullup", v); return m > 0 && reps > 0.6 * m; }
-function quickSet(ex, n) {   // n: reps from the pacer, else the usual groove set
+function quickSet(ex, n) {   // n: reps (or seconds) from the pacer, else the usual groove set
   const reps = n || S.settings.gtg[ex], kg = gtgKg(ex);
-  const v = ex === "pullup" ? gtgV() : 0;
+  const v = QUICK_VAR.includes(ex) ? gtgV(ex) : 0;
   const warn = ex === "pullup" && !kg && gtgWarn(reps, v), max = maxBw("pullup", v);   // judged on the max before this set
   const pr = logSet({ t: stamp(), ex, reps, kg, v, gtg: true });
-  if (warn) toast(`Logged ${reps}. That's over 60% of your ${v ? "L-sit " : ""}max (${max}) — keep groove sets easy for your elbows.`, true, true);
+  if (isHold(ex)) toast(`Logged a ${reps} s ${varName(ex, v).toLowerCase()} L-sit. Hold strong.`, false, true);
+  else if (warn) toast(`Logged ${reps}. That's over 60% of your ${v ? "L-sit " : ""}max (${max}) — keep groove sets easy for your elbows.`, true, true);
   else toast(`Logged ${reps} ${v ? "L-sit " : ""}${EX[ex].one}s${kg ? ` +${fmtKg(kg)} kg` : ""}. Groove greased.`, false, true);
   if (pr) celebrate(pr); else render();
   $("#home-quote") && ($("#home-quote").innerHTML = quoteCard(nextQuote()));
@@ -332,7 +342,9 @@ function openSheet(ex) {
   $("#sh-title").textContent = EX[ex].name + (logDay ? " · " + dayLabel(logDay) : "");
   $("#sh-per").textContent = EX[ex].perLeg ? "(per leg)" : "";
   $("#sh-var").hidden = !VARS[ex];
-  if (VARS[ex]) $("#sh-var label").textContent = ex === "pullup" ? "Pull-up type" : "Push-up variation";
+  if (VARS[ex]) $("#sh-var label").textContent = ex === "pullup" ? "Pull-up type" : ex === "lsit" ? "L-sit level" : "Push-up variation";
+  $("#sh-reps").closest(".field").querySelector("label").firstChild.textContent = isHold(ex) ? "Seconds held " : "Reps ";
+  $("#sh-kg").closest(".field").hidden = isHold(ex);
   $("#sh-quote").innerHTML = "";
   drawSheet(); $("#sheet").hidden = false;
 }
@@ -661,7 +673,7 @@ function readyCard(st) {
 // (how often you did it in the last 4 weeks), how much you usually do it, and how fresh its muscles are.
 // Areas under 55% recovered sit out. A run joins when you run regularly, it's due, and your legs are fresh.
 // Workouts come in rounds, as many as you want (see "rounds" below).
-const AREAS = [["pull", ["pullup"]], ["push", ["pushup"]], ["legs", ["squat", "lunge"]], ["core", ["kneeraise", "legraise"]]];
+const AREAS = [["pull", ["pullup"]], ["push", ["pushup"]], ["legs", ["squat", "lunge"]], ["core", ["kneeraise", "legraise", "lsit"]]];
 const AREA_OF = {}; for (const [a, xs] of AREAS) for (const x of xs) AREA_OF[x] = a;
 const daysSince = k => k ? Math.round((keyToDate(dayKey()) - keyToDate(k)) / 864e5) : null;
 const readiness = rec => Math.round(Object.keys(MUSCLES).reduce((t, m) => t + rec[m], 0) / Object.keys(MUSCLES).length);
@@ -712,8 +724,8 @@ const MV = { run: "Run", hang: "Hang", pushsquat: "Push-up + squat" };
 const moveName = m => m[0] === "pushup" && m[3] ? `Push-ups (${PUSH_VAR[m[3]].toLowerCase()})` : EX[m[0]] ? EX[m[0]].name : MV[m[0]];
 const moveQty = (m, n = m[1]) => m[0] === "run" ? `${n} m` : m[0] === "hang" ? `${n} s` : m[0] === "lunge" ? `${n}/leg` : `${n}`;
 const swapNote = m => m[2] ? ` <span class="wsw">for ${esc(m[2])}</span>` : "";
-const SEC = { pullup: 3, pushup: 2, squat: 2, lunge: 4, kneeraise: 3, legraise: 3.5, pushsquat: 5, run: .3, hang: 1 };   // seconds per rep, metre or second
-const PER_UNIT = { pullup: 5, pushup: 10, squat: 12, lunge: 6, kneeraise: 10, legraise: 8, run: 500, hang: 60 };       // this much ≈ one working set
+const SEC = { pullup: 3, pushup: 2, squat: 2, lunge: 4, kneeraise: 3, legraise: 3.5, lsit: 1, pushsquat: 5, run: .3, hang: 1 };   // seconds per rep, metre or second
+const PER_UNIT = { pullup: 5, pushup: 10, squat: 12, lunge: 6, kneeraise: 10, legraise: 8, lsit: 30, run: 500, hang: 60 };       // this much ≈ one working set
 function wodFmt(w) {   // only the line for this workout's format is built
   const F = { rft: () => w.rounds === 1 ? "For time" : `${w.rounds} rounds for time`, amrap: () => `${w.min}-min AMRAP: as many rounds as you can`,
     emom: () => `EMOM ${w.min} min: a new start every minute`, tabata: () => "Tabata: 8 × 20 s work / 10 s rest, the moves take turns",
@@ -1536,15 +1548,15 @@ function restDayCard() {
 
 // one bar for grease-the-groove sets: pick the exercise, set reps (and kg / pull-up type), Add
 function quickBar() {
-  const ex = S.settings.quickEx || "pullup", n = S.settings.gtg[ex], kg = gtgKg(ex), v = ex === "pullup" ? gtgV() : 0;
+  const ex = S.settings.quickEx || "pullup", n = S.settings.gtg[ex], kg = gtgKg(ex), v = QUICK_VAR.includes(ex) ? gtgV(ex) : 0, hold = isHold(ex);
   const warn = ex === "pullup" && !kg && gtgWarn(n, v), one = EX[ex].one + (n === 1 ? "" : "s");
   return `<div class="card qbar"><div class="qhead"><span>Quick groove set</span>
-      ${ex === "pullup" ? `<span class="qtype">${PULL_VAR.map((t, i) => `<button data-gvar="${i}" class="${i === v ? "on" : ""}">${t}</button>`).join("")}</span>` : ""}</div>
-    <div class="qseg">${["pullup", "pushup", "kneeraise", "legraise"].map(e => `<button data-qex="${e}" class="${e === ex ? "on" : ""}">${EX[e].short || EX[e].name}</button>`).join("")}</div>
-    <div class="qrow"><div class="qst"><button data-gstep="${ex}:-1" aria-label="Fewer reps" ${n <= 1 ? "disabled" : ""}>−</button><b>${n}</b><button data-gstep="${ex}:1" aria-label="More reps">+</button><small>reps</small></div>
+      ${QUICK_VAR.includes(ex) ? `<span class="qtype">${VARS[ex].map((t, i) => `<button data-gvar="${ex}:${i}" class="${i === v ? "on" : ""}">${t}</button>`).join("")}</span>` : ""}</div>
+    <div class="qseg">${["pullup", "pushup", "kneeraise", "legraise", "lsit"].map(e => `<button data-qex="${e}" class="${e === ex ? "on" : ""}">${EX[e].short || EX[e].name}</button>`).join("")}</div>
+    <div class="qrow"><div class="qst"><button data-gstep="${ex}:-1" aria-label="${hold ? "Shorter hold" : "Fewer reps"}" ${n <= (hold ? 5 : 1) ? "disabled" : ""}>−</button><b>${n}</b><button data-gstep="${ex}:1" aria-label="${hold ? "Longer hold" : "More reps"}">+</button><small>${hold ? "sec" : "reps"}</small></div>
       ${QUICK_KG.includes(ex) ? `<div class="qst"><button data-gkg="${ex}:-1" aria-label="Less weight" ${kg <= 0 ? "disabled" : ""}>−</button><b>${kg ? "+" + fmtKg(kg) : 0}</b><button data-gkg="${ex}:1" aria-label="More weight">+</button><small>kg</small></div>` : ""}</div>
-    <div class="qacts"><button class="qpace" data-pace="${ex}" aria-label="Pace this set with a tempo gauge"><svg viewBox="0 0 18 22" aria-hidden="true"><rect x="5" y="1" width="8" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="10" width="4" height="9" rx="1" fill="currentColor"/></svg>Pace</button>
-    <button class="qadd ${warn ? "warn" : ""}" data-quick="${ex}">Add ${n} ${v ? "L-sit " : ""}${one}${kg ? ` +${fmtKg(kg)} kg` : ""}</button></div>
+    <div class="qacts"><button class="qpace" data-pace="${ex}" aria-label="${hold ? "Time this hold" : "Pace this set with a tempo gauge"}"><svg viewBox="0 0 18 22" aria-hidden="true"><rect x="5" y="1" width="8" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="7" y="10" width="4" height="9" rx="1" fill="currentColor"/></svg>${hold ? "Time" : "Pace"}</button>
+    <button class="qadd ${warn ? "warn" : ""}" data-quick="${ex}">${hold ? `Add ${n} s L-sit` : `Add ${n} ${v ? "L-sit " : ""}${one}${kg ? ` +${fmtKg(kg)} kg` : ""}`}</button></div>
     ${warn ? `<p class="qwarn">That's over 60% of your max — groove sets should feel easy.</p>` : ""}</div>`;
 }
 
@@ -1563,10 +1575,12 @@ const CUES = {   // what to think about in each part: up, top, down, bottom
 };
 const TEMPO_V = 2;   // bump to put everyone back on the recommended tempos
 const PACE_TOP = ["pushup", "squat", "lunge"];
+const HOLD_CUES = ["Push down, shoulders away from the ears", "Legs locked, toes pointed", "Breathe. Stay tall", "Squeeze the quads", "Almost. Don't drop"];
 const tempoOf = ex => { if (S.settings.tempoV !== TEMPO_V) { S.settings.tempo = {}; S.settings.tempoV = TEMPO_V; save(); } const t = (S.settings.tempo || {})[ex]; return Array.isArray(t) && t.length === 4 ? t : TEMPO[ex] || [2, 1, 3, 1]; };
 let pace = null;   // { ex, target, t: [up, top, down, bot], at (ms into the set), last (perf time), paused, lead (ms left), done, phase }
 const easeIO = x => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2;   // slow start, smooth middle, slow stop: like a controlled rep
 function paceSteps(p) {   // the parts of one rep in order, with where the bar is going
+  if (p.hold) return [{ k: "hold", d: p.target * 1000, w: "Hold" }];
   const [up, top, down, bot] = p.t.map(s => s * 1000);
   const U = { k: "up", d: up, w: "Lift" }, T = { k: "top", d: top, w: "Hold" }, D = { k: "down", d: down, w: "Lower" }, B = { k: "bot", d: bot, w: PACE_TOP.includes(p.ex) ? "Hold" : "Reset" };
   return (PACE_TOP.includes(p.ex) ? [D, B, U, T] : [U, T, D, B]).filter(s => s.d > 0);
@@ -1575,11 +1589,11 @@ function paceAt(p) {   // where we are: rep number, part of the rep, bar height 
   const steps = paceSteps(p), rep = steps.reduce((a, s) => a + s.d, 0) || 1, n = Math.floor(p.at / rep);
   let r = p.at - n * rep, i = 0;
   while (i < steps.length - 1 && r >= steps[i].d) { r -= steps[i].d; i++; }
-  const s = steps[i], x = r / s.d, h = s.k === "up" ? easeIO(x) : s.k === "down" ? 1 - easeIO(x) : s.k === "top" ? 1 : 0;
+  const s = steps[i], x = r / s.d, h = s.k === "hold" ? x : s.k === "up" ? easeIO(x) : s.k === "down" ? 1 - easeIO(x) : s.k === "top" ? 1 : 0;
   return { n, s, h, left: Math.max(0, Math.ceil((s.d - r) / 1000)), i };
 }
 function paceTone(f, len = .22, vol = .55) {   // a soft cue: higher for lift, lower for lower; no buzz
-  if (S.settings.paceSound === false) return;
+  if (S.settings.paceSound === false || !f) return;
   try { if (!beepCtx) return; const o = beepCtx.createOscillator(), g = beepCtx.createGain(), t0 = beepCtx.currentTime;
     o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .015); g.gain.exponentialRampToValueAtTime(.001, t0 + len); o.connect(g); g.connect(beepCtx.destination); o.start(t0); o.stop(t0 + len); } catch (e) {}
 }
@@ -1589,7 +1603,7 @@ function paceAudio(on) {   // iPhone: "playback" plays through the silent switch
 function paceOpen(ex) {
   paceAudio(true); unlockBeep();
   const n = S.settings.gtg[ex] || (S.settings.ranges[ex] || [8])[0] || 8;
-  pace = { ex, target: n, t: tempoOf(ex).slice(), at: 0, last: 0, paused: false, lead: 3000, done: false, phase: "" };
+  pace = { ex, hold: isHold(ex), v: QUICK_VAR.includes(ex) ? gtgV(ex) : 0, target: n, t: tempoOf(ex).slice(), at: 0, last: 0, paused: false, lead: 3000, done: false, phase: "" };
   paceDraw(true); $("#pace").hidden = false; keepAwake(true);
   requestAnimationFrame(paceLoop);
 }
@@ -1605,32 +1619,33 @@ function paceLoop(now) {
       if (is !== was) paceTone(is > 0 ? 520 : 880, .14, .25); }
     else {
       p.at += dt; const a = paceAt(p);
-      if (a.n >= p.target) { p.at = p.target * paceSteps(p).reduce((x, s) => x + s.d, 0); p.done = true; beep(2, 990); paceDraw(true); }
+      if (a.n >= (p.hold ? 1 : p.target)) { p.at = (p.hold ? 1 : p.target) * paceSteps(p).reduce((x, s) => x + s.d, 0); p.done = true; beep(2, 990); paceDraw(true); }
+      else if (p.hold) { const sec = Math.floor(p.at / 1000), left = p.target - sec; if (String(sec) !== p.phase) { if (p.phase) paceTone(left <= 3 ? 880 : sec % 5 === 0 ? 660 : 0, .1, left <= 3 ? .3 : .15); p.phase = String(sec); } }
       else { const ph = a.n + ":" + a.i; if (ph !== p.phase) { if (p.phase) paceTone(a.s.k === "up" ? 760 : a.s.k === "down" ? 440 : 600, .1, .12); p.phase = ph; } }
     }
   }
   paceDraw(false);
   requestAnimationFrame(paceLoop);
 }
-const paceReps = p => p.done ? p.target : p.lead > 0 ? 0 : Math.min(p.target, paceAt(p).n);
+const paceReps = p => p.done ? p.target : p.lead > 0 ? 0 : p.hold ? Math.min(p.target, Math.floor(p.at / 1000)) : Math.min(p.target, paceAt(p).n);
 function paceDraw(full) {
   const p = pace, el = $("#pace"); if (!p || !el) return;
   if (full) {
-    const ex = EX[p.ex], [up, top, down, bot] = p.t, one = n => n + " " + ex.one + (n === 1 ? "" : "s");
+    const ex = EX[p.ex], [up, top, down, bot] = p.t, one = n => p.hold ? `${n} s ${varName(p.ex, p.v).toLowerCase()} L-sit` : n + " " + ex.one + (n === 1 ? "" : "s");
     const st = (k, i, label) => `<div class="pst"><small>${label}</small><span><button data-ptempo="${i}:-0.5" aria-label="Shorter ${label}" ${p.t[i] <= 0 ? "disabled" : ""}>−</button><b>${p.t[i]}s</b><button data-ptempo="${i}:0.5" aria-label="Longer ${label}" ${p.t[i] >= 8 ? "disabled" : ""}>+</button></span></div>`;
     el.innerHTML = `<div class="pace-card" role="dialog" aria-modal="true" aria-label="Pacer for ${esc(ex.name)}">
-      <div class="pace-head"><div><b>${esc(ex.short || ex.name)}</b><small>${PACE_TOP.includes(p.ex) ? "Start at the top" : "Start at the bottom"} · ${up}s up · ${down}s down</small></div>
+      <div class="pace-head"><div><b>${esc(ex.short || ex.name)}</b><small>${p.hold ? `${VARS[p.ex][p.v]} · hold ${p.target} s` : `${PACE_TOP.includes(p.ex) ? "Start at the top" : "Start at the bottom"} · ${up}s up · ${down}s down`}</small></div>
         <button class="x" data-pclose aria-label="Close the pacer">×</button></div>
       <div class="pace-mid">
         <div class="pace-side"><div class="pace-rep"><b id="pc-n">0</b><small>/ ${p.target}</small></div>
           <div class="pace-word" id="pc-word" aria-live="polite">Get set</div><div class="pace-left" id="pc-left"></div><div class="pace-cue" id="pc-cue"></div>
-          <div class="pace-tgt"><button data-ptarget="-1" aria-label="One rep fewer" ${p.target <= 1 ? "disabled" : ""}>−</button><span>${p.target} reps</span><button data-ptarget="1" aria-label="One rep more">+</button></div></div>
+          <div class="pace-tgt"><button data-ptarget="-1" aria-label="${p.hold ? "Shorter" : "One rep fewer"}" ${p.target <= (p.hold ? 5 : 1) ? "disabled" : ""}>−</button><span>${p.target} ${p.hold ? "sec" : "reps"}</span><button data-ptarget="1" aria-label="${p.hold ? "Longer" : "One rep more"}">+</button></div></div>
         <div class="pgauge" id="pc-gauge" aria-hidden="true"><div class="pgauge-tk"><i></i><i></i><i></i></div><canvas id="pc-cv"></canvas><div class="pgauge-lead" id="pc-lead"></div></div>
       </div>
-      ${p.done ? `<div class="pace-done"><b>Set done.</b><span>${p.target} slow, clean reps.</span></div>
+      ${p.done ? `<div class="pace-done"><b>${p.hold ? "Held." : "Set done."}</b><span>${p.hold ? `${p.target} seconds, steady.` : `${p.target} slow, clean reps.`}</span></div>
         <div class="pace-btns"><button class="pbtn" data-pagain>Again</button><button class="pbtn main" data-plog="${p.target}">Log ${one(p.target)}</button></div>`
-      : `<div class="pace-rec"><span>${String(p.t) === String(TEMPO[p.ex]) ? "✓ Recommended for beginners" : "Your own tempo"}</span>${String(p.t) === String(TEMPO[p.ex]) ? "" : `<button data-prec>Use recommended</button>`}</div>
-        <div class="pace-tempo">${st("up", 0, "Up")}${st("top", 1, "Top")}${st("down", 2, "Down")}${st("bot", 3, "Bottom")}</div>
+      : `${p.hold ? "" : `<div class="pace-rec"><span>${String(p.t) === String(TEMPO[p.ex]) ? "✓ Recommended for beginners" : "Your own tempo"}</span>${String(p.t) === String(TEMPO[p.ex]) ? "" : `<button data-prec>Use recommended</button>`}</div>
+        <div class="pace-tempo">${st("up", 0, "Up")}${st("top", 1, "Top")}${st("down", 2, "Down")}${st("bot", 3, "Bottom")}</div>`}
         <div class="pace-btns"><button class="pbtn" data-ppause>${p.paused ? "Resume" : "Pause"}</button><button class="pbtn" data-psound aria-pressed="${S.settings.paceSound !== false}">${S.settings.paceSound === false ? "Sound off" : "Sound on"}</button><button class="pbtn main" data-pstop>Stop &amp; log</button></div>`}
     </div>`;
   }
@@ -1638,9 +1653,9 @@ function paceDraw(full) {
   let h, word, left = "", dir = "";
   if (p.lead > 0) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Get set"; left = String(Math.ceil(p.lead / 1000)); }
   else if (p.done) { h = PACE_TOP.includes(p.ex) ? 1 : 0; word = "Done"; }
-  else { const a = paceAt(p); h = a.h; word = a.s.w; left = String(a.left); dir = a.s.k; }
+  else { const a = paceAt(p); h = a.h; word = a.s.w; left = String(a.left); dir = a.s.k; if (p.hold) dir = "up"; }
   liquid(g, h, dir, p.paused);
-  const cue = p.lead > 0 ? (CUES[p.ex] || [])[PACE_TOP.includes(p.ex) ? 1 : 3] || "" : p.done || p.paused ? "" : (CUES[p.ex] || [])[["up", "top", "down", "bot"].indexOf(dir)] || "";
+  const cue = p.hold ? (p.lead > 0 ? "Hands by the hips, lift off" : p.done || p.paused ? "" : HOLD_CUES[Math.min(HOLD_CUES.length - 1, Math.floor(p.at / 1000 / Math.max(3, p.target / HOLD_CUES.length)))]) : p.lead > 0 ? (CUES[p.ex] || [])[PACE_TOP.includes(p.ex) ? 1 : 3] || "" : p.done || p.paused ? "" : (CUES[p.ex] || [])[["up", "top", "down", "bot"].indexOf(dir)] || "";
   if ($("#pc-cue").textContent !== cue) $("#pc-cue").textContent = cue;
   g.dataset.dir = dir; g.classList.toggle("paused", p.paused);
   $("#pc-lead").textContent = p.lead > 0 ? left : "";
@@ -1660,7 +1675,7 @@ function paceClick(d) {
     S.settings.tempo = Object.assign({}, S.settings.tempo, { [p.ex]: p.t.slice() }); save(); paceDraw(true); return true; }
   if (d.prec !== undefined) { const a = p.lead > 0 ? null : paceAt(p); p.t = TEMPO[p.ex].slice(); if (a) p.at = a.n * paceSteps(p).reduce((x, q) => x + q.d, 0);
     const t = Object.assign({}, S.settings.tempo); delete t[p.ex]; S.settings.tempo = t; save(); paceDraw(true); return true; }
-  if (d.ptarget) { p.target = Math.max(1, p.target + Number(d.ptarget)); paceDraw(true); return true; }
+  if (d.ptarget) { p.target = p.hold ? Math.max(5, p.target + 5 * Number(d.ptarget)) : Math.max(1, p.target + Number(d.ptarget)); paceDraw(true); return true; }
   if (d.pagain !== undefined) { unlockBeep(); Object.assign(p, { at: 0, lead: 3000, done: false, paused: false, phase: "" }); paceDraw(true); return true; }
   if (d.pstop !== undefined) { const n = paceReps(p); if (!n) { paceClose(); toast("Stopped. Nothing logged."); return true; }
     p.done = true; p.target = n; paceDraw(true); return true; }
@@ -1752,7 +1767,7 @@ const MUSCLES = {
 };
 const HEAD = "68,8 100,8 106,40 99,64 84,70 70,63 65,40";   // the mask always keeps its color
 const MUSCLE_OF = { pullup: ["lats", "arms", "forearms"], pushup: ["chest", "shoulders", "arms"], squat: ["quads"],
-  lunge: ["quads", "calves"], kneeraise: ["core", "forearms"], legraise: ["core", "forearms"] };
+  lunge: ["quads", "calves"], kneeraise: ["core", "forearms"], legraise: ["core", "forearms"], lsit: ["core", "arms"] };
 const musclesOf = s => (MUSCLE_OF[s.ex] || []).concat(s.ex === "pullup" && s.v === 1 ? ["core"] : []);   // L-sit adds core
 const glow = d => d <= 1 ? 1 : d === 2 ? .8 : d === 3 ? .6 : d <= 6 ? .35 : 0;   // days since trained -> color strength
 // recovery: how fresh each muscle is (0-100%). Every session leaves fatigue by how much was done (a working set = 1,
@@ -1964,14 +1979,14 @@ function moreView() {
   const goalRows = S.goals.map(g => `<div class="item"><span>${esc(g.label)}</span><button class="xbtn" data-goal-del="${g.id}" aria-label="Remove goal: ${esc(g.label)}">×</button></div>`).join("");
   const training = `
     <h4>Quick groove sets</h4>
-    ${num("Pull-ups", 'data-gtg="pullup"', st.gtg.pullup)}${num("Push-ups", 'data-gtg="pushup"', st.gtg.pushup)}${num("Knee raises", 'data-gtg="kneeraise"', st.gtg.kneeraise)}${num("Leg raises", 'data-gtg="legraise"', st.gtg.legraise)}
+    ${num("Pull-ups", 'data-gtg="pullup"', st.gtg.pullup)}${num("Push-ups", 'data-gtg="pushup"', st.gtg.pushup)}${num("Knee raises", 'data-gtg="kneeraise"', st.gtg.kneeraise)}${num("Leg raises", 'data-gtg="legraise"', st.gtg.legraise)}${num("L-sit (seconds)", 'data-gtg="lsit"', st.gtg.lsit)}
     <p class="muted fnote">Keep groove pull-up sets at or under ${Math.floor(0.6 * maxBw("pullup"))} (60% of your max of ${maxBw("pullup")}).</p>
     <h4>Rest timer (seconds)</h4>
     ${num("After a bodyweight set", 'data-rest-set="bw"', st.rest.bw)}${num("After a weighted set", 'data-rest-set="wt"', st.rest.wt)}
     <p class="muted fnote">Starts when you log a set. 0 turns it off.</p>
     <h4>Rep ranges</h4>
     ${rangeRow("Pull-ups, bodyweight", "pullup.bw", r.pullup.bw)}${rangeRow("Pull-ups, weighted", "pullup.wt", r.pullup.wt)}
-    ${rangeRow("Push-ups", "pushup", r.pushup)}${rangeRow("Squats", "squat", r.squat)}${rangeRow("Lunges (per leg)", "lunge", r.lunge)}${rangeRow("Knee raises", "kneeraise", r.kneeraise)}${rangeRow("Leg raises", "legraise", r.legraise)}
+    ${rangeRow("Push-ups", "pushup", r.pushup)}${rangeRow("Squats", "squat", r.squat)}${rangeRow("Lunges (per leg)", "lunge", r.lunge)}${rangeRow("Knee raises", "kneeraise", r.kneeraise)}${rangeRow("Leg raises", "legraise", r.legraise)}${rangeRow("L-sit hold (seconds)", "lsit", r.lsit)}
     <p class="muted fnote">Hit the top of the range on every set and the plan adds weight (or a harder variation).</p>
     <h4>Heart rate</h4>
     ${num("Max heart rate (bpm)", "data-maxhr", st.maxHr || "", maxHr())}
@@ -2099,8 +2114,8 @@ document.addEventListener("click", e => {
     render(); return; }
   if (d.quick) { quickSet(d.quick); return; }
   if (d.qex) { S.settings.quickEx = d.qex; save(); render(); return; }
-  if (d.gvar !== undefined) { S.settings.gtgVar = Object.assign({}, S.settings.gtgVar, { pullup: +d.gvar }); save(); render(); return; }
-  if (d.gstep) { const [ex, n] = d.gstep.split(":"), v = Math.max(1, Math.min(50, S.settings.gtg[ex] + +n));
+  if (d.gvar !== undefined) { const [gx, gi] = d.gvar.includes(":") ? d.gvar.split(":") : ["pullup", d.gvar]; S.settings.gtgVar = Object.assign({}, S.settings.gtgVar, { [gx]: +gi }); save(); render(); return; }
+  if (d.gstep) { const [ex, n] = d.gstep.split(":"), v = isHold(ex) ? Math.max(5, Math.min(120, S.settings.gtg[ex] + 5 * n)) : Math.max(1, Math.min(50, S.settings.gtg[ex] + +n));
     if (v === S.settings.gtg[ex]) return;
     const bw = ex === "pullup" && !gtgKg(ex), was = bw && gtgWarn(S.settings.gtg[ex]);
     S.settings.gtg[ex] = v; save(); render();

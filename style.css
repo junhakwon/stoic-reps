@@ -850,3 +850,4 @@ html[data-look] .hslide .runcard::before, html[data-look] .hslide .runcard::afte
 .pace-cue { font-size: 17px; font-weight: 700; color: var(--text); line-height: 1.25; min-height: 44px; margin-top: 4px; text-wrap: balance; }
 .pace-rec { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); font-weight: 700; min-height: 36px; }
 .pace-rec button { min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--card2); color: var(--accent); font-weight: 800; font-size: 14px; }
+.qseg button { min-width: 0; padding-left: 2px; padding-right: 2px; }
