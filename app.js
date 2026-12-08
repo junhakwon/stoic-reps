@@ -3,13 +3,13 @@
 
 // ---------- exercises ----------
 const EX = {
-  pullup: { name: "Pull-ups", one: "pull-up", step: 2.5 },
-  pushup: { name: "Push-ups", one: "push-up", step: 2.5 },
-  squat:  { name: "Squats",   one: "squat",   step: 2.5 },
-  lunge:  { name: "Lunges",   one: "lunge",   step: 2.5, perLeg: true },
-  kneeraise: { name: "Hanging knee raises", short: "Knee raises", one: "hanging knee raise", step: 2.5 },
-  legraise: { name: "Hanging leg raises", short: "Leg raises", one: "hanging leg raise", step: 2.5 },
-  lsit: { name: "L-sit hold", short: "L-sit", one: "second", step: 2.5, hold: true },   // reps = seconds held
+  pullup: { name: "Pull-ups", one: "pull-up", step: 1 },
+  pushup: { name: "Push-ups", one: "push-up", step: 1 },
+  squat:  { name: "Squats",   one: "squat",   step: 1 },
+  lunge:  { name: "Lunges",   one: "lunge",   step: 1, perLeg: true },
+  kneeraise: { name: "Hanging knee raises", short: "Knee raises", one: "hanging knee raise", step: 1 },
+  legraise: { name: "Hanging leg raises", short: "Leg raises", one: "hanging leg raise", step: 1 },
+  lsit: { name: "L-sit hold", short: "L-sit", one: "second", step: 1, hold: true },   // reps = seconds held
 };
 const QUICK_KG = ["pullup", "kneeraise", "legraise"];   // quick sets that can carry added weight
 const PUSH_VAR = ["Floor", "Feet up", "Backpack"];   // push-up variations, easiest first
@@ -139,12 +139,12 @@ function sessionsRaw(ex, beforeToday) {   // working sets (not grease-the-groove
 }
 function stepUp(ex, kg, v) {
   if (ex === "lsit") return { kg: 0, v: Math.min(2, v + 1) };
-  if (ex === "pushup") { if (v < 2) return { kg: v + 1 === 2 ? 5 : 0, v: v + 1 }; return { kg: kg + 2.5, v: 2 }; }
+  if (ex === "pushup") { if (v < 2) return { kg: v + 1 === 2 ? 5 : 0, v: v + 1 }; return { kg: kg + 1, v: 2 }; }
   return { kg: kg + EX[ex].step, v: ex === "pullup" ? v : 0 };
 }
 function stepDown(ex, kg, v) {
   if (ex === "lsit") return { kg: 0, v: Math.max(0, v - 1) };
-  if (ex === "pushup") { if (v === 2 && kg > 5) return { kg: kg - 2.5, v: 2 }; if (v > 0) return { kg: 0, v: v - 1 }; return { kg: 0, v: 0 }; }
+  if (ex === "pushup") { if (v === 2 && kg > 5) return { kg: kg - 1, v: 2 }; if (v > 0) return { kg: 0, v: v - 1 }; return { kg: 0, v: 0 }; }
   return { kg: Math.max(0, kg - EX[ex].step), v: ex === "pullup" ? v : 0 };
 }
 // -> { sets, reps, kg, v, kind: "start" | "up" | "down" | "build", text }
