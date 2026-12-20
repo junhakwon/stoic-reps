@@ -86,3 +86,39 @@ test("palette: valid colours for every hour and look; night is bluer than dusk",
   }
   assert.ok(M.palette(2, "gotham").tint[2] > M.palette(18.5, "gotham").tint[2]);
 });
+
+// ---------- phase 2: records, sessions, rings ----------
+const set = (dAgo, ex, reps, kg = 0, v = 0) => ({ t: NOW - dAgo * DAY, ex, reps, kg, v });
+
+test("prFlags: bodyweight records beat your best ever, before-the-app bests included", () => {
+  const sets = [set(5, "pullup", 10), set(4, "pullup", 12), set(3, "pullup", 11), set(2, "pullup", 18), set(1, "pullup", 18)];
+  assert.deepEqual([...M.prFlags(sets, { baseline: { pullup: 17 } })], [false, false, false, true, false]);
+});
+
+test("prFlags: added weight is a record when no earlier set had at least that weight and those reps", () => {
+  const sets = [set(4, "pullup", 6, 5), set(3, "pullup", 5, 5), set(2, "pullup", 6, 6), set(1, "pullup", 7, 5)];
+  assert.deepEqual([...M.prFlags(sets)], [true, false, true, true]);
+});
+
+test("prFlags: variations keep their own records; holds compare seconds; order of input doesn't matter", () => {
+  const opts = { quickVar: ["pullup", "lsit"], isHold: ex => ex === "lsit" };
+  const sets = [set(1, "lsit", 15, 0, 0), set(3, "pullup", 8, 0, 1), set(4, "pullup", 9, 0, 0), set(2, "lsit", 12, 0, 0)];
+  assert.deepEqual([...M.prFlags(sets, opts)], [true, true, true, true]);   // L-sit pull-ups (v 1) have their own record
+});
+
+test("sessionsOf: one session per day for that muscle, newest first, with load, intensity and records", () => {
+  const dayOf = t => Math.floor(t / DAY);
+  const es = [ev(1, ["chest"], 1), { ...ev(2, ["chest", "arms"], 1), int: .9, pr: true, kind: "set" }, ev(50, ["chest"], 1.2), ev(3, ["quads"], 2)];
+  const s = M.sessionsOf(es, "chest", dayOf);
+  assert.equal(s.length, 2);
+  assert.ok(s[0].t > s[1].t);
+  assert.equal(s[0].load, 2); assert.equal(s[0].pr, true); assert.equal(s[0].int, .9); assert.equal(s[0].items.length, 2);
+  assert.equal(M.sessionsOf(es, "calves", dayOf).length, 0);
+});
+
+test("rings: further back in time is deeper; more volume is wider; intensity is brighter; records blaze", () => {
+  const r = M.rings([{ t: NOW - DAY, load: 6, int: 1, pr: true, kind: "set" }, { t: NOW - 10 * DAY, load: 1.5, int: .2, pr: false, kind: "run" }], NOW);
+  assert.ok(r[0].z > r[1].z); assert.ok(r[0].r > r[1].r); assert.ok(r[0].bright > r[1].bright);
+  assert.equal(r[0].pr, true); assert.equal(r[1].kind, "run");
+  assert.ok(Math.abs(r[1].z + 10 * .55) < 1e-9);
+});

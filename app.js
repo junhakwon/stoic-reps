@@ -668,6 +668,75 @@ function coreHomeView() {
     + '<div class="panel" id="panel" role="tabpanel" aria-labelledby="tab-' + p + '" data-p="' + p + '">' + panelHtml(p, st) + '</div>'
     + '<div id="home-quote">' + quoteCard(quoteOfDay()) + '</div></div>';
 }
+// ---------- the dive (phase 2): a muscle's history as a tunnel of rings, or the same history as a list ----------
+// every session that worked muscle m over the last year: { sessions (newest first), rings, labels, title }
+function muscleHistory(m) {
+  return memo("hist:" + m, () => {
+    const prs = CoreModel.prFlags(S.sets, { baseline: S.settings.baseline, quickVar: QUICK_VAR, isHold }), ev = [], from = Date.now() - 365 * 864e5;
+    S.sets.forEach((x, i) => { if (x.t < from) return; const top = (range(x.ex, x.kg || 0) || [10, 15])[1];
+      ev.push({ t: x.t, ms: musclesOf(x), load: setLoad(x), kind: "set", pr: prs[i], x, int: Math.min(1, Math.min(1, x.reps / top) * (x.gtg ? .5 : .85) + (x.kg > 0 ? Math.min(.35, x.kg / 40) : 0)) }); });
+    for (const r of S.runs) if (r.t >= from) ev.push({ t: r.t, ms: RUN_MUSCLES[r.sport] || RUN_MUSCLES.run, load: runLoad(r), kind: r.sport || "run", x: r, int: Math.min(1, (effortOf(r) || r.dur / 60) / 120) });
+    for (const w of S.wods) if (w.t >= from) ev.push({ t: w.t, ms: Object.keys(w.load || {}), load: Object.values(w.load || {}).reduce((a, b) => Math.max(a, b), 0), kind: "wod", x: w, int: .75 });
+    const sessions = CoreModel.sessionsOf(ev, m, dayKey).slice(0, 160), rings = CoreModel.rings(sessions, Date.now());
+    return { sessions, rings, labels: sessions.map(sessionShort) };
+  });
+}
+const shortDay = k => { const d = keyToDate(k); return `${WD[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`; };
+function sessionShort(s) {
+  const sets = s.items.filter(e => e.kind === "set" && !e.x.gtg).length, acts = s.items.filter(e => e.kind !== "set" && e.kind !== "wod"), wod = s.items.find(e => e.kind === "wod");
+  const what = wod ? "WOD" : acts.length && !sets ? cap(KIND[acts[0].kind] || acts[0].kind) + (acts[0].x.dist ? " " + fmtDist(acts[0].x) : "") : sets ? `${sets} set${sets === 1 ? "" : "s"}` : "groove";
+  return `${s.pr ? "★ " : ""}${shortDay(s.day)} · ${what}`;
+}
+// a session's exact numbers, a line per exercise / activity, records starred
+function sessionLines(s) {
+  const lines = [], by = new Map();
+  for (const e of s.items) {
+    if (e.kind === "set") { const x = e.x, k = `${x.ex}|${x.v || 0}|${x.kg || 0}|${x.gtg ? 1 : 0}`; if (!by.has(k)) by.set(k, { x, reps: [], pr: false }); const g = by.get(k); g.reps.push(x.reps); g.pr = g.pr || e.pr; }
+    else if (e.kind === "wod") { const w = (typeof WODS !== "undefined" && WODS.find(z => z.id === e.x.id)) || {}; lines.push({ t: `WOD: ${w.name || e.x.id}`, pr: false }); }
+    else lines.push({ t: `${cap(KIND[e.kind] || e.kind)}${e.x.dist ? " " + fmtDist(e.x) : ""} · ${fmtDur(e.x.dur)}${e.x.avgHr ? ` · ${e.x.avgHr} bpm` : ""}`, pr: false });
+  }
+  for (const g of by.values()) { const x = g.x, unit = isHold(x.ex) ? " s" : "";
+    lines.unshift({ t: `${EX[x.ex].short || EX[x.ex].name}${loadText(x.ex, x.kg, x.v).replace(" @ ", " ")}${x.gtg ? " (groove)" : ""}: ${g.reps.map(r => r + unit).join(", ")}`, pr: g.pr }); }
+  return lines;
+}
+function sessionCard(s, i) {
+  const back = Math.round((keyToDate(dayKey()) - keyToDate(s.day)) / 864e5), canOpen = back <= 30;
+  return `<div class="dv-card" role="dialog" aria-label="${esc(shortDay(s.day))}"><div class="cp-head"><b>${esc(shortDay(s.day))}</b><span class="muted">${back === 0 ? "today" : back === 1 ? "yesterday" : back + " days ago"}</span>
+      ${s.pr ? '<span class="cp-state s-hot">record</span>' : ""}<button class="xbtn" data-act="dive-unring" aria-label="Close">×</button></div>
+    <ul class="dv-lines">${sessionLines(s).map(l => `<li class="${l.pr ? "pr" : ""}">${l.pr ? "★ " : ""}${esc(l.t)}</li>`).join("")}</ul>
+    <p class="cp-note">Load ${s.load} · intensity ${Math.round(s.int * 100)}%</p>
+    ${canOpen ? `<button class="small-btn primary" data-act="dive-openday" data-day-key="${s.day}">Open this day ›</button>` : ""}</div>`;
+}
+let diveM = null, diveRing = -1;
+function startDive(m) {
+  if (!coreMod || !coreOn() || coreMod.diving()) return;
+  const h = muscleHistory(m), c = coreData().m[m], ui = $("#dive-ui");
+  if (!h.sessions.length) { toast(`${MUSCLES[m].name}: nothing logged in the last year yet. Its tunnel fills as you train it.`); return; }
+  diveM = m; diveRing = -1; corePick = null;
+  document.documentElement.classList.add("diving"); ui.hidden = false;
+  ui.innerHTML = `<div class="dv-top"><button class="dv-back" data-act="dive-exit" aria-label="Back to the Core">‹ Core</button>
+      <div class="dv-title"><b>${esc(MUSCLES[m].name)}</b><span>${c.rec}% recovered · development ${Math.round(c.dev.score * 100)} · ${h.sessions.length} sessions this year</span></div>
+      <button class="dv-list" data-act="dive-list" aria-label="${esc(MUSCLES[m].name)} history as a list">List</button></div>
+    <div id="dive-labels" class="dv-labels"></div>
+    <div class="dv-when" id="dv-when" aria-live="polite"></div>
+    <div id="dive-card"></div>
+    <div class="dv-nav"><button data-act="dive-newer" aria-label="Newer session">‹ Newer</button><p>Drag up to go back in time · tap a ring</p><button data-act="dive-older" aria-label="Older session">Older ›</button></div>`;
+  haptic();
+  coreMod.dive(m, h.rings, { labels: h.labels, el: ui, labelsEl: $("#dive-labels"),
+    onTime: i => { const w = $("#dv-when"); if (!w) return; const x = h.sessions[i]; w.innerHTML = x ? `<b>${x.pr ? "★ " : ""}${esc(shortDay(x.day))}</b><span>${esc(h.labels[i].split(" · ").slice(1).join(" · "))}${x.pr ? " · record" : ""}</span>` : `<b>Today</b><span>${h.sessions.length} sessions ahead</span>`; if (x) haptic(); },
+    onRing: i => { diveRing = i; const d = $("#dive-card"); if (d) d.innerHTML = i >= 0 ? sessionCard(h.sessions[i], i) : ""; if (i >= 0) haptic(); },
+    onExit: () => { diveM = null; document.documentElement.classList.remove("diving"); ui.hidden = true; ui.innerHTML = ""; render(); } });
+}
+// the same history as a list: Reduce Motion, screen readers, the flat screen, and "List" in the tunnel
+function historyList(m) {
+  const h = muscleHistory(m), st = muscleState()[m];
+  $("#modal-body").innerHTML = `<div class="sheet-head"><h2>${esc(MUSCLES[m].name)}</h2><button class="x" data-close-modal aria-label="Close">×</button></div>
+    <p class="muted">${st.rec}% recovered · last trained ${agoText(st.d)}${st.what ? ` (${esc(st.what)})` : ""} · ${h.sessions.length} sessions in the last year</p>
+    ${h.sessions.length ? `<ol class="hlist">${h.sessions.map(x => `<li${x.pr ? ' class="pr"' : ""}><b>${x.pr ? "★ " : ""}${esc(shortDay(x.day))}</b><span>${sessionLines(x).map(l => esc(l.t)).join("<br>")}</span></li>`).join("")}</ol>`
+      : `<p>Nothing logged for it in the last year yet.</p>`}`;
+  $("#modal").hidden = false;
+}
+
 // after each render: hand the Core its stage and fresh data, or put it away
 function syncCore() {
   const on = tab === "home" && coreOn(), stage = $("#core-stage");
@@ -680,7 +749,7 @@ function syncCore() {
     m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.show(); };
   if (coreMod) return go(coreMod);
   if (!coreLoading) coreLoading = import("./core/core.js").then(m => {
-    m.init($("#core-canvas"), { onPick: k => { corePick = k; haptic(); render(); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); } });
+    m.init($("#core-canvas"), { onPick: k => { if (k) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); } });
     coreMod = m; return m;
   }).catch(e => { console.warn("Living Core unavailable", e); S.settings.core = false; render(); });
   coreLoading.then(m => m && go(m));
@@ -2162,7 +2231,7 @@ document.addEventListener("click", e => {
   const d = b.dataset;
   if (!$("#pace").hidden) { paceClick(d); return; }   // the pacer covers the screen
   if (d.pace) { paceOpen(d.pace); return; }
-  if (d.muscle) { muscleInfo(d.muscle); return; }
+  if (d.muscle) { historyList(d.muscle); return; }
   if (d.ptab) { const was = seqIndex(); S.settings.progTab = d.ptab; save(); slideIn(seqIndex() >= was ? 1 : -1); render(); return; }
   if (d.tab) { const was = seqIndex(); tab = d.tab; slideIn(seqIndex() >= was ? 1 : -1); render(); window.scrollTo(0, 0); return; }
   if (d.fav !== undefined) { toggleFav(d.fav); if (tab === "more") render(); return; }
@@ -2177,7 +2246,13 @@ document.addEventListener("click", e => {
   if (d.act === "next-open") { nextOpen = true; render(); return; }
   if (d.act === "core-lens") { S.settings.lens = !S.settings.lens; save(); haptic(); render(); return; }
   if (d.act === "core-unpick") { corePick = null; render(); return; }
-  if (d.corePick) { corePick = corePick === d.corePick ? null : d.corePick; haptic(); render(); return; }
+  if (d.corePick) { startDive(d.corePick); return; }
+  if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
+  if (d.act === "dive-older" || d.act === "dive-newer") { if (coreMod) coreMod.jump(d.act === "dive-older" ? 1 : -1); return; }
+  if (d.diveRing !== undefined) { if (coreMod) coreMod.selectRing(+d.diveRing); const h = diveM && muscleHistory(diveM); if (h) { diveRing = +d.diveRing; $("#dive-card").innerHTML = sessionCard(h.sessions[diveRing], diveRing); } return; }
+  if (d.act === "dive-unring") { if (coreMod) coreMod.selectRing(-1); $("#dive-card").innerHTML = ""; return; }
+  if (d.act === "dive-list") { if (diveM) historyList(diveM); return; }
+  if (d.act === "dive-openday") { const k = d.dayKey; if (coreMod) coreMod.exitDive(); logDay = k === dayKey() ? null : k; tab = "home"; return; }
   if (d.ctab !== undefined) { S.settings.cardioAt = +d.ctab; save(); render(); return; }
   if (d.hnav !== undefined) { const c = $("#hcar"); if (c) c.scrollTo({ left: Math.max(0, (Math.round(c.scrollLeft / c.clientWidth) + +d.hnav)) * c.clientWidth, behavior: "smooth" }); return; }
   if (d.panel) { const was = seqIndex(); setPanel(d.panel); save(); render(); panelIn(seqIndex() >= was ? 1 : -1); return; }

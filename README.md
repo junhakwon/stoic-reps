@@ -19,7 +19,8 @@ Scriptable app. Unbothered hands it your streak and today's workout when you tap
 ## Living Core
 Train's home is a 3D figure of your training (core/core.js, Three.js in vendor/, rebuilt with `sh tools/build-three.sh`):
 muscles glow by recent load, grow denser with 12 weeks of development, the streak is the heartbeat, and the data lens pins
-exact numbers to each muscle. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
+exact numbers to each muscle. Tap a muscle to fly into its time tunnel (core/dive.js): every session that worked it is a ring
+(size = volume, brightness = intensity, records blaze); drag up to go back in time, tap a ring for its numbers. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
 ## Tests

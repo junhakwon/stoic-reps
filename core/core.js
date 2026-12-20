@@ -3,6 +3,7 @@
 // with the streak's heartbeat. Drag to turn, pinch to zoom, tap a muscle, double-tap to reset.
 // The app (app.js) loads this module only when WebGL works and Reduce Motion is off, and feeds it data with update().
 import * as T from "../vendor/three-core.min.js";
+import { buildTunnel } from "./dive.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
 const NEUTRAL = 8;
@@ -70,7 +71,7 @@ function buildFigure(total) {
 }
 
 const FIG_VS = `
-uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow;
+uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
 uniform float uHeat[9], uAct[9], uDev[9];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
 attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens;
@@ -101,6 +102,7 @@ void main() {
   float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2;
   // the glow pass: the same points, larger and faint, added together into a soft luminous haze (crowded parts fainter)
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
+  vA *= uFade;
   gl_PointSize = show * uPx * uSize * sz / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -134,7 +136,7 @@ void main() {
 }`;
 
 const DUST_VS = `
-uniform float uTime, uPx; attribute float aSeed, aKind; uniform float uStreak;
+uniform float uTime, uPx, uFade; attribute float aSeed, aKind; uniform float uStreak;
 varying float vA; varying float vK;
 void main() {
   vec3 p = position;
@@ -147,7 +149,7 @@ void main() {
     p += vec3(sin(uTime * .05 + aSeed * 20.), cos(uTime * .04 + aSeed * 13.), 0.) * .15;
     vA = (.25 + .5 * fract(aSeed * 13.7)) * (.6 + .4 * sin(uTime * (.5 + aSeed) + aSeed * 50.));
   }
-  vK = aKind;
+  vK = aKind; vA *= uFade;
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   gl_PointSize = uPx * (aKind > .5 ? (aSeed < uStreak ? 14. : 6.) : 6. + 10. * fract(aSeed * 7.3)) / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -181,6 +183,9 @@ let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = ()
 const view = { rot: .35, vrot: 0, tilt: .06, dist: 5, distTo: 5, idleAt: 0, hold: false };
 const Q = { level: 0, px: Math.min(2, devicePixelRatio || 1), ema: 16, slowFor: 0 };   // quality: 0 best .. 3 lightest
 const RING = 120;
+// the dive: mode "core" (the figure) -> "in" (flying into a muscle) -> "dive" (the time tunnel) -> "out" (flying back)
+let mode = "core", fly = null, tun = null, diveEl = null;
+const dv = { camZ: 3, vz: 0, fade: 0, sel: -1, labels: [], labEl: null, onRing: () => {}, onTime: () => {}, onExit: () => {}, shownRing: -2, enterAt: 0 };
 
 export function init(canvas, opts = {}) {
   onPick = opts.onPick || onPick; onBeat = opts.onBeat || onBeat;
@@ -194,14 +199,14 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
   glowMat = figMat.clone(); glowMat.uniforms = figMat.uniforms; glowMat.blending = T.AdditiveBlending; glowMat.uniforms = Object.assign({}, figMat.uniforms, { uGlow: { value: 1 } });
   glow = new T.Points(f.geo, glowMat); glow.frustumCulled = false; glow.renderOrder = 1; group.add(glow);
   dustMat = new T.ShaderMaterial({ vertexShader: DUST_VS, fragmentShader: DUST_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPx: { value: Q.px }, uStreak: { value: 0 }, uStar: { value: new T.Color() }, uEmber: { value: new T.Color() } } });
+    uniforms: { uTime: { value: 0 }, uPx: { value: Q.px }, uFade: { value: 1 }, uStreak: { value: 0 }, uStar: { value: new T.Color() }, uEmber: { value: new T.Color() } } });
   dust = new T.Points(buildDust(1600, RING), dustMat); dust.frustumCulled = false; group.add(dust);
   bgMat = new T.ShaderMaterial({ vertexShader: BG_VS, fragmentShader: BG_FS, depthWrite: false, depthTest: false,
     uniforms: { uBg: { value: new T.Color() }, uBg2: { value: new T.Color() }, uAura: { value: new T.Color() }, uRing: { value: new T.Color() }, uCenter: { value: new T.Vector2() },
@@ -235,6 +240,36 @@ export function show() { visible = true; R.domElement.style.display = ""; size()
 export function hide() { visible = false; R.domElement.style.display = "none"; stop(); }
 export function reset() { view.rot = .35; view.vrot = 0; view.tilt = .06; view.distTo = 5; sel = -1; }
 export function quality() { return Q.level; }
+export function diving() { return mode !== "core"; }
+
+// fly into muscle m and through its time tunnel. rings: CoreModel.rings(...); opts: { labels: [text per ring], el (the
+// overlay that takes the gestures), labelsEl, onRing(i), onTime(i), onExit() }
+export function dive(m, rings, opts) {
+  if (mode !== "core") return;
+  const i = REG.indexOf(m); if (i < 0) return;
+  Object.assign(dv, { labels: opts.labels || [], labEl: opts.labelsEl, onRing: opts.onRing || dv.onRing, onTime: opts.onTime || dv.onTime, onExit: opts.onExit || dv.onExit, sel: -1, vz: 0, shownRing: -2 });
+  diveEl = opts.el;
+  if (tun) { scene.remove(tun.group); tun.dispose(); }
+  tun = buildTunnel(T, rings, state.pal, Q.px); tun.group.visible = false; scene.add(tun.group);
+  group.updateMatrixWorld();
+  let best = null; for (const v of anchors[i]) { const w = v.clone().applyMatrix4(group.matrixWorld); if (!best || w.z > best.z) best = w; }   // the side facing us
+  const rect = stage ? stage.getBoundingClientRect() : { top: 0, height: innerHeight };
+  fly = { start: performance.now(), dur: 950, from: new T.Vector3(0, 0, view.dist), to: best, off0: innerHeight / 2 - (rect.top + rect.height * .5) };
+  mode = "in"; sel = i; start();
+}
+export function exitDive() {
+  if (mode !== "dive" && mode !== "in") return;
+  mode = "out"; fly = Object.assign(fly || {}, { start: performance.now(), dur: 1100 });
+}
+const NOW_DZ = .7, PARK = 1.05;   // a ring counts as "now" once it's at least NOW_DZ ahead; we park PARK in front of it
+export function jump(dir) {   // to the next older (+1) or newer (-1) ring than the one you're at
+  if (!tun || mode !== "dive") return;
+  const cur = tun.rings.map(g => g.z).filter(z => dv.camZ - z > NOW_DZ).sort((a, b) => b - a)[0];
+  const zs = tun.rings.map(g => g.z), base = cur === undefined ? dv.camZ - NOW_DZ : cur;
+  const next = dir > 0 ? zs.filter(z => z < base - .01).sort((a, b) => b - a)[0] : zs.filter(z => z > base + .01).sort((a, b) => a - b)[0];
+  if (next !== undefined) { dv.goto = Math.min(1.5, next + PARK); dv.vz = 0; }
+}
+export function selectRing(i) { dv.sel = i; }
 
 function start() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
 function stop() { running = false; cancelAnimationFrame(raf); }
@@ -251,6 +286,7 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   governor(dt * 1000);
+  if (mode !== "core") return diveFrame(now, dt);
   const rect = stage && stage.isConnected ? stage.getBoundingClientRect() : null;
   if (!rect || rect.bottom < 0) return;   // the Core is scrolled away: draw nothing (saves battery)
   const t = (now - t0) / 1000, u = figMat.uniforms;
@@ -275,6 +311,76 @@ function frame(now) {
   bgMat.uniforms.uHeartPx.value.set((tmp.x * .5 + .5) * innerWidth, (tmp.y * .5 + .5) * h);
   R.render(scene, cam);
   if (lensOn) drawLens();
+}
+
+// ---------- the dive, frame by frame ----------
+const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const look = new T.Vector3();
+function figFade(f) { figMat.uniforms.uFade.value = f; dustMat.uniforms.uFade.value = f; }
+function flyCam(k) {   // k 0..1 along the path from the normal view into the muscle
+  const e = ease(Math.min(1, k)), near = fly.to.clone().add(fly.from.clone().sub(fly.to).normalize().multiplyScalar(.12));
+  cam.position.lerpVectors(fly.from, near, e); look.set(0, 0, 0).lerp(fly.to, e); cam.lookAt(look);
+  const off = fly.off0 * (1 - e); cam.setViewOffset(innerWidth, innerHeight, 0, off, innerWidth, innerHeight); cam.updateProjectionMatrix();
+}
+function diveFrame(now, dt) {
+  const t = (now - t0) / 1000;
+  figMat.uniforms.uTime.value = t; dustMat.uniforms.uTime.value = t; bgMat.uniforms.uTime.value = t;
+  bgMat.uniforms.uBeatStr.value = 0;
+  if (mode === "in") {
+    const k = (now - fly.start) / fly.dur;
+    group.visible = true; flyCam(k); figFade(1 - Math.max(0, Math.min(1, (k - .45) / .5))); bgMat.uniforms.uAuraAmt.value *= .96;
+    if (k >= 1) { mode = "dive"; dv.camZ = 3.4; dv.goto = 1.25; dv.enterAt = now; group.visible = false; tun.group.visible = true; }
+  } else if (mode === "dive") {
+    // travel: inertia from drags, or glide to a ring (Older / Newer)
+    if (dv.goto !== undefined) { dv.camZ += (dv.goto - dv.camZ) * Math.min(1, dt * (now - dv.enterAt < 900 ? 3 : 5)); if (Math.abs(dv.goto - dv.camZ) < .005) dv.goto = undefined; }
+    else if (!dv.hold) { dv.camZ += dv.vz * dt; dv.vz *= Math.pow(.08, dt); }
+    dv.camZ = Math.max(tun.minZ + .6, Math.min(1.5, dv.camZ));
+    dv.fade = Math.min(1, dv.fade + dt * 2);
+    cam.clearViewOffset(); cam.position.set(Math.sin(t * .3) * .03, Math.cos(t * .23) * .03, dv.camZ); cam.lookAt(0, 0, dv.camZ - 1); cam.updateProjectionMatrix();
+    tun.update(t, dv.camZ, dv.fade, dv.sel);
+    drawRingLabels();
+  } else if (mode === "out") {
+    const k = (now - fly.start) / fly.dur;
+    if (k < .32) { dv.fade = Math.max(0, 1 - k / .32); dv.camZ += dt * 4; cam.position.z = dv.camZ; tun.update(t, dv.camZ, dv.fade, dv.sel); }
+    else { tun.group.visible = false; group.visible = true; const b = (k - .32) / .68; flyCam(1 - b); figFade(Math.min(1, b * 1.6)); }
+    if (dv.labEl) dv.labEl.innerHTML = "";
+    if (k >= 1) { mode = "core"; figFade(1); sel = -1; view.idleAt = now; if (tun) { scene.remove(tun.group); tun.dispose(); tun = null; } update(state); dv.onExit(); }
+  }
+  R.render(scene, cam);
+}
+// labels on the next few rings ahead, and which ring is "now" (the first one in front of you)
+function ringScreen(g) {
+  tmp.set(0, 0, g.z).project(cam); const cx = (tmp.x * .5 + .5) * innerWidth, cy = (-tmp.y * .5 + .5) * innerHeight;
+  tmp.set(0, g.r, g.z).project(cam); const ty = (-tmp.y * .5 + .5) * innerHeight, rad = Math.abs(cy - ty);
+  // where its tag goes: the ring's lower right, kept between the date banner and the buttons
+  const tx = Math.max(80, Math.min(innerWidth - 80, cx + rad * .82)), tyy = Math.max(200, Math.min(innerHeight - 190, cy + rad * .57));
+  return { cx, cy, rad, top: ty, tx, ty: tyy };
+}
+function drawRingLabels() {
+  const ahead = tun.rings.map((g, i) => ({ g, i, dz: dv.camZ - g.z })).filter(x => x.dz > NOW_DZ && x.dz < 9).sort((a, b) => a.dz - b.dz);
+  const first = ahead[0] ? ahead[0].i : -1;
+  if (first !== dv.shownRing) { dv.shownRing = first; dv.onTime(first); }
+  if (!dv.labEl) return;
+  const show = ahead.slice(0, 4);
+  while (dv.labEl.childElementCount < 4) { const b = document.createElement("button"); b.className = "ring-tag"; dv.labEl.appendChild(b); }
+  // tag positions, then spaced (top to bottom) so no two overlap
+  const sps = show.map(x => ringScreen(x.g)), order = sps.map((p, k) => k).sort((a, b) => sps[a].ty - sps[b].ty);
+  let lastY = -1e9; for (const k of order) { sps[k].ty = Math.max(sps[k].ty, lastY + 38); lastY = sps[k].ty; }
+  [...dv.labEl.children].forEach((el, k) => {
+    const x = show[k]; if (!x) { el.style.opacity = 0; el.style.visibility = "hidden"; el.tabIndex = -1; return; }
+    const sp = sps[k], o = Math.max(0, Math.min(1, (x.dz - .7) * 2)) * (1 - Math.max(0, (x.dz - 6) / 3));
+    if (el.dataset.ring !== String(x.i)) { el.dataset.ring = x.i; el.textContent = dv.labels[x.i] || ""; el.setAttribute("data-dive-ring", x.i); }
+    el.style.opacity = o.toFixed(2); el.style.visibility = o > .05 ? "visible" : "hidden"; el.tabIndex = o > .05 ? 0 : -1;
+    el.style.transform = `translate(${sp.tx.toFixed(1)}px, ${sp.ty.toFixed(1)}px) translate(-50%, -50%) scale(${(.75 + .25 * o).toFixed(2)})`;
+    el.classList.toggle("sel", x.i === dv.sel);
+  });
+}
+function pickRing(x, y) {
+  let best = null;
+  tun.rings.forEach((g, i) => { const dz = dv.camZ - g.z; if (dz < .7 || dz > 9) return;
+    const sp = ringScreen(g), d = Math.abs(Math.hypot(x - sp.cx, y - sp.cy) - sp.rad);
+    if (d < 34 && (!best || dz < best.dz)) best = { i, dz }; });
+  dv.sel = best ? best.i : -1; dv.onRing(dv.sel);
 }
 
 // ---------- quality: if frames run slow for a while, draw fewer pixels, then fewer particles ----------
@@ -317,16 +423,28 @@ function drawLens() {
 }
 
 // ---------- gestures: drag to turn (with inertia), pinch to zoom, tap a muscle, double-tap to reset ----------
+const DV = new Map(); let dvPinch = 0, dvDown = 0, dvMoved = 0, dvTap = 0, dvLastY = 0, dvLastT = 0;
 const P = new Map(); let pinch0 = 0, dist0 = 0, downAt = 0, moved = 0, lastTap = 0, lastX = 0, lastT = 0;
 function bindGestures() {
   const inStage = e => stage && stage.contains(e.target) && !e.target.closest("button, a, input");
+  const inDive = e => mode === "dive" && diveEl && diveEl.contains(e.target) && !e.target.closest("button, a, input, .dv-card");
   addEventListener("pointerdown", e => {
+    if (inDive(e)) { DV.set(e.pointerId, { x: e.clientX, y: e.clientY }); dv.hold = true; dv.vz = 0; dv.goto = undefined; dvDown = performance.now(); dvMoved = 0; dvLastY = e.clientY; dvLastT = dvDown;
+      if (DV.size === 2) { const [a, b] = [...DV.values()]; dvPinch = Math.hypot(a.x - b.x, a.y - b.y); } return; }
     if (!visible || !inStage(e)) return;
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (P.size === 1) { downAt = performance.now(); moved = 0; lastX = e.clientX; lastT = downAt; view.hold = true; view.vrot = 0; }
     if (P.size === 2) { const [a, b] = [...P.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = view.distTo; }
   });
   addEventListener("pointermove", e => {
+    const q = DV.get(e.pointerId);
+    if (q) {
+      const dy = e.clientY - q.y; dvMoved += Math.abs(dy) + Math.abs(e.clientX - q.x); q.x = e.clientX; q.y = e.clientY;
+      if (DV.size === 2) { const [a, b] = [...DV.values()]; if (dvPinch && Math.hypot(a.x - b.x, a.y - b.y) < dvPinch * .7) { DV.clear(); dv.hold = false; exitDive(); } return; }
+      dv.camZ += dy * .012;   // drag up: back in time
+      const now = performance.now(); if (now > dvLastT) { dv.vz = (e.clientY - dvLastY) * .012 / ((now - dvLastT) / 1000); dvLastY = e.clientY; dvLastT = now; }
+      return;
+    }
     const p = P.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x; moved += Math.abs(dx) + Math.abs(e.clientY - p.y); p.x = e.clientX; p.y = e.clientY;
     if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0) view.distTo = Math.max(2.1, Math.min(6.5, dist0 * pinch0 / d)); return; }
@@ -335,6 +453,15 @@ function bindGestures() {
     view.idleAt = now;
   });
   const up = e => {
+    if (DV.has(e.pointerId)) {
+      DV.delete(e.pointerId); if (DV.size) return; dv.hold = false;
+      if (performance.now() - dvLastT > 80) dv.vz = 0;
+      if (dvMoved < 10 && performance.now() - dvDown < 350 && e.type === "pointerup") {
+        const now = performance.now(); if (now - dvTap < 320) { dvTap = 0; exitDive(); return; }
+        dvTap = now; pickRing(e.clientX, e.clientY);
+      }
+      return;
+    }
     if (!P.has(e.pointerId)) return; P.delete(e.pointerId);
     if (P.size) return;
     view.hold = false; view.idleAt = performance.now();
@@ -346,6 +473,7 @@ function bindGestures() {
     }
   };
   addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  addEventListener("wheel", e => { if (mode === "dive") { dv.goto = undefined; dv.camZ -= e.deltaY * -.004; } }, { passive: true });
 }
 function tap(x, y) {
   let best = null;

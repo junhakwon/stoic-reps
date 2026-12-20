@@ -90,5 +90,53 @@
       calm: tinted(L.calm), ember: L.ember, hot: L.hot, dormant: tinted(L.dormant), star: tinted(L.star), tint, amt };
   }
 
-  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette };
+  // records, replayed through your history in time order with the same rules the app uses when you log a set:
+  //  - a hold (L-sit): longer than your longest hold of that level
+  //  - bodyweight: more reps than ever at that variation (pull-up type / L-sit level; before-the-app bests count for the standard one)
+  //  - added weight: no earlier set of that exercise and variation with at least that weight and at least those reps
+  // opts: { baseline: { ex: reps }, quickVar: [ex whose v is a type with its own records], isHold: ex => bool }
+  // Returns an array of booleans in the order of `sets`.
+  function prFlags(sets, opts = {}) {
+    const base = opts.baseline || {}, qv = opts.quickVar || [], isHold = opts.isHold || (() => false);
+    const best = new Map(), prior = new Map(), out = new Array(sets.length).fill(false);
+    const order = sets.map((s, i) => i).sort((a, b) => sets[a].t - sets[b].t);
+    const bestBw = (ex, v) => { const k = ex + "|" + v; if (!best.has(k)) best.set(k, v ? 0 : (base[ex] || 0)); return best.get(k); };
+    for (const i of order) {
+      const s = sets[i], v = s.v || 0, kg = s.kg || 0, pv = qv.includes(s.ex) ? v : 0, k = s.ex + "|" + v;
+      const p = prior.get(k) || [];
+      if (isHold(s.ex)) out[i] = s.reps > bestBw(s.ex, pv);
+      else if (!kg && v === pv && s.reps > bestBw(s.ex, pv)) out[i] = true;
+      else if (kg > 0 && !p.some(x => x.kg >= kg && x.reps >= s.reps)) out[i] = true;
+      if (!kg) best.set(k, Math.max(bestBw(s.ex, v), s.reps));
+      p.push({ kg, reps: s.reps }); prior.set(k, p);
+    }
+    return out;
+  }
+
+  // one muscle's history as sessions, one per day, newest first. Events here also carry
+  // { int (0-1 intensity), pr (bool), kind ("set" | "run" | "wod" | ...) }. dayOf(t) names the day (local date).
+  function sessionsOf(events, muscle, dayOf) {
+    const by = new Map();
+    for (const e of events) {
+      if (!e.ms.includes(muscle)) continue;
+      const d = dayOf(e.t); let s = by.get(d);
+      if (!s) by.set(d, s = { day: d, t: e.t, load: 0, int: 0, pr: false, kinds: {}, items: [] });
+      s.t = Math.min(s.t, e.t); s.load += e.load; s.int = Math.max(s.int, e.int || 0); s.pr = s.pr || !!e.pr;
+      const k = e.kind || "set"; s.kinds[k] = (s.kinds[k] || 0) + e.load; s.items.push(e);
+    }
+    return [...by.values()].map(s => ({ ...s, load: Math.round(s.load * 10) / 10, kind: Object.entries(s.kinds).sort((a, b) => b[1] - a[1])[0][0] }))
+      .sort((a, b) => b.t - a.t);
+  }
+
+  // the time tunnel: a ring per session, further away the longer ago (spacing units a day); size by volume against
+  // the biggest session shown, brightness by intensity; records blaze
+  function rings(sessions, now, spacing = .55) {
+    const maxL = Math.max(1, ...sessions.map(s => s.load));
+    return sessions.map(s => {
+      const daysAgo = Math.max(0, (now - s.t) / DAY);
+      return { z: -daysAgo * spacing, r: .32 + .6 * Math.sqrt(s.load / maxL), bright: .3 + .7 * Math.min(1, s.int), pr: s.pr, kind: s.kind, daysAgo };
+    });
+  }
+
+  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette, prFlags, sessionsOf, rings };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -30,9 +30,10 @@ const seed = () => {
   ok("data lens shows a tag for each of the 8 muscle groups", tags.length === 8);
   let overlap = 0; for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) { const a = tags[i], q = tags[j]; if (a[0] < q[1] - 2 && q[0] < a[1] - 2 && a[2] < q[3] - 2 && q[2] < a[3] - 2) overlap++; }
   ok("lens tags don't overlap", overlap === 0, `${overlap} overlapping pairs`);
-  await p.click('.lens-tag[data-core-pick="chest"]', { force: true }); await p.waitForTimeout(300);
-  ok("tapping a tag opens that muscle's numbers", /Chest/.test(await p.innerText(".core-pick")) && /12-week development/.test(await p.innerText(".core-pick")));
-  await p.click(".core-pick .xbtn"); await p.click(".core-lensbtn"); await p.waitForTimeout(200);
+  await p.click('.lens-tag[data-core-pick="chest"]', { force: true }); await p.waitForTimeout(1800);
+  ok("tapping a tag dives into that muscle", await p.evaluate(() => coreMod.diving()) && /Chest/.test(await p.innerText(".dv-title")));
+  await p.click('[data-act="dive-exit"]'); await p.waitForTimeout(1500);
+  await p.click(".core-lensbtn"); await p.waitForTimeout(200);
 
   const box = await p.$eval("#core-stage", e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
   await p.mouse.move(box.x + box.w * .3, box.y + box.h * .6); await p.mouse.down(); await p.mouse.move(box.x + box.w * .75, box.y + box.h * .6, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
