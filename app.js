@@ -38,6 +38,8 @@ function defaults() {
       bodyweight: BODYWEIGHT_DEFAULT,
       backupEvery: 7,                              // days between backup reminders (0 = off)
       maxHr: 0,                                    // for heart-rate zones; 0 = use the highest seen on a run (at least 185)
+      core: true,                                  // the 3D Living Core on Train (off = the flat Train screen)
+      lens: false,                                 // the data lens: exact numbers pinned to the Core
     },
     goals: [
       { id: 1, ex: "pushup", reps: 40, kg: 0, label: "40 push-ups unbroken" },
@@ -602,6 +604,96 @@ function render() {
   const car = $("#wcar"); if (car) { const cards = car.querySelectorAll(".wslide"), i = +car.dataset.at || 0;
     if (cards[i]) { car.style.scrollBehavior = "auto"; car.scrollLeft = cards[i].offsetLeft - cards[0].offsetLeft; car.style.scrollBehavior = ""; } }
   const hc = $("#hcar"); if (hc) { hc.style.scrollBehavior = "auto"; hc.scrollLeft = (+hc.dataset.at || 0) * hc.clientWidth; hc.style.scrollBehavior = ""; }
+  syncCore();
+}
+
+// ---------- Living Core (core/core.js): Train's home is a 3D figure of your training in deep space ----------
+// Off with Reduce Motion, without WebGL, or by choice (More → Look): then the flat Train screen above shows instead.
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const webglOK = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } })();
+const coreOn = () => S.settings.core !== false && webglOK && !reduceMotion();
+let corePick = null, coreMod = null, coreLoading = null;
+const MUSCLE_SHORT = { shoulders: "Shoulders", chest: "Chest", lats: "Lats", arms: "Arms", forearms: "Forearms", core: "Core", quads: "Quads", calves: "Calves" };
+const HEAT_WORD = { hot: "hot", ember: "cooling", active: "trained this week", dormant: "dormant" };
+function coreData() {
+  return memo("coreData", () => {
+    const st = muscleState(), dev = CoreModel.development(coreEvents(), Date.now()), info = streakInfo(), out = { m: {} };
+    for (const m in MUSCLES) out.m[m] = { ...CoreModel.heat(st[m].rec, st[m].d), rec: st[m].rec, d: st[m].d, what: st[m].what, dev: dev[m] };
+    out.ready = Math.round(Object.keys(MUSCLES).reduce((t, m) => t + st[m].rec, 0) / Object.keys(MUSCLES).length);
+    out.heart = CoreModel.heartbeat(info); out.streak = info.n; out.rank = rankOf(info.n).name;
+    const d = new Date(); out.pal = CoreModel.palette(d.getHours() + d.getMinutes() / 60, LOOKS[S.settings.look] ? S.settings.look : "gotham");
+    return out;
+  });
+}
+function readyMsg(st) {
+  const avg = a => Math.round(a.reduce((t, m) => t + st[m].rec, 0) / a.length);
+  const G = [["upper body", ["shoulders", "chest", "lats", "arms", "forearms"]], ["core", ["core"]], ["legs", ["quads", "calves"]]].map(([n, a]) => [n, avg(a)]);
+  const fresh = G.filter(g => g[1] >= 80).map(g => g[0]), tired = G.filter(g => g[1] < 50).map(g => g[0]);
+  const plural = a => a.length > 1 || a[0] === "legs", join = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  return !tired.length ? (fresh.length === 3 ? "Fresh all over. Ready for anything." : "Good to train.") : tired.length === 3 ? "Rest is training too, today."
+    : `${fresh.length ? `${cap(join(fresh))} ${plural(fresh) ? "are" : "is"} fresh. ` : ""}<span class="tired">${cap(join(tired))} need${plural(tired) ? "" : "s"} a day.</span>`;
+}
+function coreLabels() {
+  const c = coreData();
+  return Object.keys(MUSCLES).map(m => { const x = c.m[m];
+    return { m, name: MUSCLE_SHORT[m], text: `${x.rec}% · dev ${Math.round(x.dev.score * 100)}`,
+      aria: `${MUSCLES[m].name}: ${x.rec}% recovered, ${HEAT_WORD[x.state]}, development ${Math.round(x.dev.score * 100)} of 100` }; });
+}
+function corePickCard(m) {
+  const x = coreData().m[m], dv = x.dev;
+  return `<div class="core-pick" role="dialog" aria-label="${esc(MUSCLES[m].name)}"><div class="cp-head"><b>${esc(MUSCLES[m].name)}</b><span class="cp-state s-${x.state}">${HEAT_WORD[x.state]}</span>
+      <button class="xbtn" data-act="core-unpick" aria-label="Close">×</button></div>
+    <div class="cp-stats"><div><b>${x.rec}%</b><span>recovered</span></div><div><b>${x.d === null ? "—" : x.d === 0 ? "today" : x.d + "d"}</b><span>${x.d === null ? "not trained yet" : "since " + esc(x.what || "training")}</span></div>
+      <div><b>${Math.round(dv.score * 100)}</b><span>12-week development</span></div></div>
+    <p class="cp-note">${dv.weeks} of 12 weeks trained · ${dv.sessions} days · ${dv.volume} load units</p></div>`;
+}
+function coreHomeView() {
+  const d = curDay(), st = muscleState(), p = panelNow(), c = coreData(), lens = S.settings.lens;
+  const summary = `Your Core: ${c.ready}% ready. ` + Object.keys(MUSCLES).map(m => `${MUSCLES[m].name} ${c.m[m].rec}%, ${HEAT_WORD[c.m[m].state]}`).join("; ") + `. Heartbeat ${c.heart.bpm} beats a minute, ${c.streak}-day streak.`;
+  return '<div class="hdr core-hdr"><h1>Unbothered</h1>'
+    + '<div class="dayctl ' + (logDay ? "past" : "") + '"><button data-day="-1" aria-label="Previous day" ' + (d <= addDays(dayKey(), -30) ? "disabled" : "") + '>‹</button>'
+    + '<span>' + dayLabel(d) + '</span><button data-day="1" aria-label="Next day" ' + (logDay ? "" : "disabled") + '>›</button></div></div>'
+    + (logDay ? '<p class="muted daynote">Creatine, protein and any sets you log now go to ' + (dayLabel(d).toLowerCase() === "yesterday" ? "yesterday" : dayLabel(d)) + '. <button class="link" data-day="0">Back to today</button></p>' : "")
+    + `<section id="core-stage" class="core-stage" aria-label="${esc(summary)}">
+        <div class="core-hud${lens ? " lensed" : ""}" aria-hidden="true"><div class="ch-ready"><b>${c.ready}</b><span>% ready</span></div><p class="ch-msg">${readyMsg(st)}</p>
+          <div class="ch-heart${c.heart.alive ? "" : " weak"}" style="--bpm:${(60 / c.heart.bpm).toFixed(2)}s"><i></i><span>${c.heart.bpm} bpm · ${c.streak ? `${c.streak}-day streak · ${c.rank}` : "no streak yet"}</span></div></div>
+        <button class="core-lensbtn${lens ? " on" : ""}" data-act="core-lens" aria-pressed="${lens}">◎ Lens</button>
+        <div id="core-lens" class="core-lens${lens ? "" : " off"}"></div>
+        ${corePick ? corePickCard(corePick) : lens ? "" : `<p class="core-hint" aria-hidden="true">Drag to turn · pinch · tap a muscle</p>`}
+        <div class="core-sr"><span class="sr">Muscles:</span>${Object.keys(MUSCLES).map(m => `<button data-core-pick="${m}">${MUSCLES[m].name}, ${c.m[m].rec}%</button>`).join("")}</div>
+      </section>`
+    + '<div class="core-drawer">' + tickRow()
+    + '<div class="dock" role="tablist" aria-label="Today">' + PANELS.map(([k, nm]) => { const b = panelBadge(k);
+        return '<button role="tab" id="tab-' + k + '" aria-controls="panel" data-panel="' + k + '" class="' + (k === p ? "on" : "") + '" aria-selected="' + (k === p) + '"><span>' + nm + '</span>' + (b ? '<em>' + b + '</em>' : "") + '</button>'; }).join("") + '</div>'
+    + '<div class="panel" id="panel" role="tabpanel" aria-labelledby="tab-' + p + '" data-p="' + p + '">' + panelHtml(p, st) + '</div>'
+    + '<div id="home-quote">' + quoteCard(quoteOfDay()) + '</div></div>';
+}
+// after each render: hand the Core its stage and fresh data, or put it away
+function syncCore() {
+  const on = tab === "home" && coreOn(), stage = $("#core-stage");
+  document.documentElement.classList.toggle("core-mode", on);
+  if (!on) { if (coreMod) coreMod.hide(); return; }
+  const go = m => { if (tab !== "home" || !coreOn()) return; const c = coreData();
+    m.setStage($("#core-stage"), $("#core-lens"));
+    m.update({ heat: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].fatigue])), act: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].active])),
+      dev: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].dev.score])), heart: c.heart, pal: c.pal, ready: c.ready, streak: c.streak });
+    m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.show(); };
+  if (coreMod) return go(coreMod);
+  if (!coreLoading) coreLoading = import("./core/core.js").then(m => {
+    m.init($("#core-canvas"), { onPick: k => { corePick = k; haptic(); render(); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); } });
+    coreMod = m; return m;
+  }).catch(e => { console.warn("Living Core unavailable", e); S.settings.core = false; render(); });
+  coreLoading.then(m => m && go(m));
+  if (stage) stage.classList.add("loading");
+}
+// a light haptic tick: the vibration motor where the browser allows it; on iPhone (iOS 18+) the switch-toggle tick, only during a touch
+let hapEl = null;
+function haptic() {
+  try {
+    if (navigator.vibrate && navigator.vibrate(8)) return;
+    if (!hapEl) { hapEl = document.createElement("label"); hapEl.className = "hap"; hapEl.setAttribute("aria-hidden", "true"); hapEl.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(hapEl); }
+    hapEl.click();
+  } catch (e) {}
 }
 
 // Train screen (design C): body + readiness, the 10-day path, daily ticks, the quote, exercise tiles
@@ -633,6 +725,7 @@ function backupChip() {
   return '<button class="hchip" data-act="backup" aria-label="Back up your training (it lives only on this phone)">Back up</button>';
 }
 function homeView() {
+  if (coreOn()) return coreHomeView();
   const d = curDay(), st = muscleState(), p = panelNow();
   return '<div class="hdr"><h1>Unbothered</h1>'
     + '<div class="dayctl ' + (logDay ? "past" : "") + '"><button data-day="-1" aria-label="Previous day" ' + (d <= addDays(dayKey(), -30) ? "disabled" : "") + '>‹</button>'
@@ -1776,15 +1869,17 @@ const REC_TAU = 30, REC_FULL = 8;
 const setLoad = s => s.gtg ? .4 : s.kg > 0 ? 1.2 : 1;
 const runLoad = r => Math.min(REC_FULL, (effortOf(r) || r.dur / 60 * 2) / 20);
 function recovery(skipFrom = Infinity, skip = null) { return skip ? recoveryRaw(skipFrom, skip) : memo(`rec:${skipFrom}`, () => recoveryRaw(skipFrom)); }
+// every load on muscles as { t, ms, load, x (the set, run or WOD it came from) }, for the recovery and development models
+const coreEvents = () => memo("coreEv", () => {
+  const ev = [];
+  for (const s of S.sets) ev.push({ t: s.t, ms: musclesOf(s), load: setLoad(s), x: s });
+  for (const r of S.runs) ev.push({ t: r.t + r.dur * 1000, ms: RUN_MUSCLES[r.sport] || RUN_MUSCLES.run, load: runLoad(r), x: r });
+  for (const w of S.wods) for (const m in w.load) ev.push({ t: w.t, ms: [m], load: w.load[m], x: w });
+  return ev;
+});
 function recoveryRaw(skipFrom = Infinity, skip = null) {   // leave out what was done from skipFrom on, and anything skip(set or run) picks
-  const now = Date.now(), F = {};
-  for (const m in MUSCLES) F[m] = 0;
-  const add = (x, t, ms, l) => { const h = (now - t) / 36e5; if (h < 0 || h > 240 || t >= skipFrom || (skip && skip(x))) return; for (const m of ms) F[m] += l * Math.exp(-h / REC_TAU); };
-  for (const s of S.sets) add(s, s.t, musclesOf(s), setLoad(s));
-  for (const r of S.runs) add(r, r.t + r.dur * 1000, RUN_MUSCLES[r.sport] || RUN_MUSCLES.run, runLoad(r));
-  for (const x of S.wods) for (const m in x.load) add(x, x.t, [m], x.load[m]);
-  const out = {}; for (const m in MUSCLES) out[m] = Math.round(100 * Math.max(0, 1 - F[m] / REC_FULL));
-  return out;
+  const ev = coreEvents().filter(e => e.t < skipFrom && !(skip && skip(e.x)));
+  return CoreModel.recovery(ev, Date.now());   // core/model.js (tested in tests/model.test.mjs)
 }
 const muscleState = () => memo("muscles", muscleStateRaw);
 function muscleStateRaw() {
@@ -2018,6 +2113,8 @@ function moreView() {
     <h3>Settings</h3>
     ${fold("training", "Training", "Groove sets, rest timer, rep ranges, heart rate", training)}
     <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "gotham") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
+      <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
+      ${!webglOK ? `<p class="muted fnote">This phone's browser can't draw 3D here, so Train shows the flat screen.</p>` : reduceMotion() ? `<p class="muted fnote">Reduce Motion is on in your phone's settings, so Train shows the calm flat screen with the same numbers.</p>` : ""}
       ${st.look === "classic" ? `<div class="inrow"><label>Classic</label><div class="seg mini">
       <button data-theme-set="dark" class="${st.theme === "dark" ? "on" : ""}">Dark</button><button data-theme-set="light" class="${st.theme === "light" ? "on" : ""}">Light</button></div></div>` : ""}</div>
     ${fold("about", "About the quotes", `${QUOTES.length} quotes and where they come from`, `<p class="muted fnote">${about}</p>`)}
@@ -2054,7 +2151,7 @@ document.addEventListener("touchend", e => {
   if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || !el.closest) return;
   const row = el.closest(".wmv"); if (row) { if (dx > 0 && !row.classList.contains("on")) row.click(); return; }   // swipe a move right: done
   if (!$("#modal").hidden || !$("#sheet").hidden || !$("#pace").hidden) return;
-  if (el.closest(".wcar, .hcar, .chips, .qseg, .seg, .qtype, .looks, .tiles, input, select, textarea")) return;   // these slide or scroll sideways themselves
+  if (el.closest(".wcar, .hcar, .chips, .qseg, .seg, .qtype, .looks, .tiles, .core-stage, input, select, textarea")) return;   // these slide or scroll sideways themselves
   const i = seqIndex(), j = i + (dx < 0 ? 1 : -1);
   if (j >= 0 && j < SWIPE_SEQ.length) goSeq(j, dx < 0 ? 1 : -1);
 }, { passive: true });
@@ -2078,6 +2175,9 @@ document.addEventListener("click", e => {
   if (d.act === "widget-send") { S.settings.widgetOn = true; sendToWidget(); return; }
   if (d.act === "widget-copy") { copyWidgetScript(); return; }
   if (d.act === "next-open") { nextOpen = true; render(); return; }
+  if (d.act === "core-lens") { S.settings.lens = !S.settings.lens; save(); haptic(); render(); return; }
+  if (d.act === "core-unpick") { corePick = null; render(); return; }
+  if (d.corePick) { corePick = corePick === d.corePick ? null : d.corePick; haptic(); render(); return; }
   if (d.ctab !== undefined) { S.settings.cardioAt = +d.ctab; save(); render(); return; }
   if (d.hnav !== undefined) { const c = $("#hcar"); if (c) c.scrollTo({ left: Math.max(0, (Math.round(c.scrollLeft / c.clientWidth) + +d.hnav)) * c.clientWidth, behavior: "smooth" }); return; }
   if (d.panel) { const was = seqIndex(); setPanel(d.panel); save(); render(); panelIn(seqIndex() >= was ? 1 : -1); return; }
@@ -2143,6 +2243,7 @@ document.addEventListener("click", e => {
   if (d.goalDel) { S.goals = S.goals.filter(x => x.id !== +d.goalDel); save(); render(); return; }
   if (d.themeSet) { S.settings.theme = d.themeSet; save(); render(); return; }
   if (d.lookSet) { S.settings.look = d.lookSet; save(); render(); return; }
+  if (d.coreSet) { S.settings.core = d.coreSet === "1"; corePick = null; save(); render(); return; }
   if (d.act === "bw") { const v = parseFloat($("#bw-in").value); if (v > 30 && v < 250) { S.body[dayKey()] = v; save(); toast("Body weight saved"); render(); } else toast("Enter your weight in kg", true); return; }
   if (d.act === "goal-add") {
     const ex = $("#g-ex").value, reps = parseInt($("#g-reps").value), kg = parseFloat($("#g-kg").value) || 0;

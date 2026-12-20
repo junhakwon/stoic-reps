@@ -15,3 +15,13 @@ Invictus, Kipling, Shakespeare, Frankl and others (see quotes.js for sources).
 
 Home-screen widget: iPhone doesn't let web apps make widgets, so `widget/unbothered-widget.js` is a script for the free
 Scriptable app. Unbothered hands it your streak and today's workout when you tap ⇪ Widget (More → Home-screen widget has the setup).
+
+## Living Core
+Train's home is a 3D figure of your training (core/core.js, Three.js in vendor/, rebuilt with `sh tools/build-three.sh`):
+muscles glow by recent load, grow denser with 12 weeks of development, the streak is the heartbeat, and the data lens pins
+exact numbers to each muscle. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
+More → Look → Living Core off, Train shows the flat screen with the same numbers.
+
+## Tests
+- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette). No dependencies.
+- `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium).

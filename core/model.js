@@ -1,0 +1,94 @@
+// Living Core: the pure model behind the 3D Core. No DOM, no app state: plain data in, plain data out, so it runs
+// in the app (as window.CoreModel) and in Node tests (tests/model.test.mjs).
+//
+// An "event" is anything that loaded muscles: { t (ms), ms: ["chest", ...], load (units; a working set = 1) }.
+// The app builds events from sets, runs/swims/soccer and workouts of the day (see coreEvents in app.js).
+"use strict";
+(function (root) {
+  const MUSCLES = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];
+  const REC_TAU = 30, REC_FULL = 8;   // fatigue fades by about two thirds every 30 hours; 8 units = 0% recovered
+  const DAY = 864e5, WEEK = 7 * DAY;
+
+  // recovery: how fresh each muscle is now, 0-100%. Only the last 10 days count (older load has faded to ~0).
+  function recovery(events, now) {
+    const F = {}; for (const m of MUSCLES) F[m] = 0;
+    for (const e of events) {
+      const h = (now - e.t) / 36e5; if (h < 0 || h > 240) continue;
+      const f = e.load * Math.exp(-h / REC_TAU);
+      for (const m of e.ms) if (m in F) F[m] += f;
+    }
+    const out = {}; for (const m of MUSCLES) out[m] = Math.round(100 * Math.max(0, 1 - F[m] / REC_FULL));
+    return out;
+  }
+
+  // development over the last 12 weeks, per muscle, 0-1: consistency (weeks with any work on it) counts 60%,
+  // volume (load units, against about 6 a week: two sessions of three sets) counts 40%. It grows over weeks and months,
+  // and fades only as old weeks leave the window, so a missed week dents it gently.
+  function development(events, now, weeks = 12) {
+    const from = now - weeks * WEEK, out = {};
+    for (const m of MUSCLES) out[m] = { weeks: 0, volume: 0, sessions: 0, score: 0 };
+    const wk = {}, days = {};
+    for (const e of events) {
+      if (e.t < from || e.t > now) continue;
+      const w = Math.floor((now - e.t) / WEEK), d = Math.floor((now - e.t) / DAY);
+      for (const m of e.ms) {
+        if (!(m in out)) continue;
+        out[m].volume += e.load;
+        (wk[m] = wk[m] || new Set()).add(w);
+        (days[m] = days[m] || new Set()).add(d);
+      }
+    }
+    for (const m of MUSCLES) {
+      const o = out[m]; o.weeks = wk[m] ? wk[m].size : 0; o.sessions = days[m] ? days[m].size : 0;
+      o.volume = Math.round(o.volume * 10) / 10;
+      o.score = Math.round(100 * (.6 * Math.min(1, o.weeks / weeks) + .4 * Math.min(1, o.volume / (6 * weeks)))) / 100;
+    }
+    return out;
+  }
+
+  // how a muscle glows: hot right after training (fatigue), cooling like embers as it recovers, a calm glow while it's
+  // been trained this week, dim and dormant when neglected. daysSince: days since it was last trained (null = never).
+  function heat(rec, daysSince) {
+    const fatigue = Math.max(0, Math.min(1, 1 - rec / 100));
+    const active = daysSince === null ? 0 : daysSince <= 1 ? 1 : daysSince === 2 ? .8 : daysSince === 3 ? .6 : daysSince <= 6 ? .35 : 0;
+    const state = fatigue >= .45 ? "hot" : fatigue >= .12 ? "ember" : active > 0 ? "active" : "dormant";
+    return { fatigue: Math.round(fatigue * 100) / 100, active, state };
+  }
+
+  // the heartbeat: the streak is the pulse. A living streak beats strong and calmer as it grows (an athlete's resting
+  // heart); without a streak it beats faint and slow, never stopping.
+  function heartbeat(streak) {
+    const n = Math.max(0, streak.n || 0);
+    if (!n) return { bpm: 46, strength: .22, alive: false };
+    return { bpm: Math.round(72 - Math.min(n, 60) * .3), strength: Math.round(100 * Math.min(1, .55 + n / 120)) / 100, alive: true };
+  }
+
+  // the pulse envelope at time t (seconds): a lub-dub, 0-1
+  function beatAt(t, bpm) {
+    const p = (t * bpm / 60) % 1, b = x => Math.exp(-Math.pow(x / .045, 2));
+    return Math.min(1, b(p - .06) + .6 * b(p - .22));
+  }
+
+  // colours of the space: the look sets the family, the hour shifts it (deep blue at night, rose at dawn,
+  // clear teal by day, amber-magenta at dusk). Colours are [r, g, b] in 0-1.
+  const LOOK = {
+    gotham: { bg: [.02, .015, .07], bg2: [.07, .03, .17], calm: [.15, .88, 1], ember: [1, .18, .48], hot: [1, .93, .98], dormant: [.24, .25, .45], star: [.75, .7, 1] },
+    marble: { bg: [.05, .035, .025], bg2: [.16, .10, .05], calm: [.95, .78, .45], ember: [1, .45, .15], hot: [1, .97, .86], dormant: [.33, .28, .22], star: [1, .9, .75] },
+    classic: { bg: [.04, .045, .055], bg2: [.10, .09, .08], calm: [.85, .64, .26], ember: [1, .42, .2], hot: [1, .96, .88], dormant: [.3, .3, .32], star: [.9, .88, .82] },
+  };
+  const TIMES = [   // hour, tint, how much of it, background lift
+    [0, [.35, .45, 1], .28, 0], [5, [.4, .45, 1], .25, 0], [7, [1, .55, .6], .22, .04], [10, [.55, 1, .95], .16, .07],
+    [16, [.6, 1, .9], .14, .06], [18.5, [1, .55, .3], .24, .04], [21, [.6, .4, 1], .22, .01], [24, [.35, .45, 1], .28, 0]];
+  const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
+  function palette(hour, look) {
+    const L = LOOK[look] || LOOK.gotham;
+    let i = 0; while (i < TIMES.length - 2 && hour >= TIMES[i + 1][0]) i++;
+    const [h0, t0, a0, l0] = TIMES[i], [h1, t1, a1, l1] = TIMES[i + 1], k = (hour - h0) / (h1 - h0 || 1);
+    const tint = mix(t0, t1, k), amt = a0 + (a1 - a0) * k, lift = l0 + (l1 - l0) * k;
+    const tinted = c => mix(c, c.map((x, j) => x * tint[j] * 1.2), amt);
+    return { bg: tinted(L.bg).map(x => Math.min(1, x + lift * .5)), bg2: tinted(L.bg2).map(x => Math.min(1, x + lift)),
+      calm: tinted(L.calm), ember: L.ember, hot: L.hot, dormant: tinted(L.dormant), star: tinted(L.star), tint, amt };
+  }
+
+  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette };
+})(typeof window !== "undefined" ? window : globalThis);
