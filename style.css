@@ -948,3 +948,48 @@ html.diving #view, html.diving .tabs { visibility: hidden; }
 .hlist li.pr b { color: var(--accent); }
 .hlist li span { color: var(--muted); line-height: 1.45; }
 html.diving #modal { z-index: 14; }   /* the history list opens over the tunnel */
+
+/* ===== charge to log (Living Core phase 3) ===== */
+.charge { position: relative; overflow: hidden; isolation: isolate; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.charge .chg-fill { position: absolute; inset: 0; z-index: -1; transform-origin: left center; transform: scaleX(var(--chg, 0));
+  background: linear-gradient(90deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .55)); }
+.charge.charging { box-shadow: 0 0 calc(var(--chg, 0) * 34px) calc(var(--chg, 0) * 6px) color-mix(in srgb, var(--accent) 70%, transparent); animation: chg-shake .09s linear infinite; animation-play-state: paused; }
+.charge.full { animation-play-state: running; }
+.charge.full .chg-fill { background: linear-gradient(90deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, .8)); }
+@keyframes chg-shake { 0% { translate: 0 0; } 25% { translate: 1px 0; } 75% { translate: -1px 0; } }
+.chg-alt { display: block; margin: 8px auto 0; font-size: 13px; font-weight: 600; }
+.energy { position: fixed; left: 0; top: 0; z-index: 30; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #fff 0 30%, color-mix(in srgb, var(--accent) 80%, #fff) 45%, transparent 72%); box-shadow: 0 0 22px 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+.energy.spark { width: 10px; height: 10px; margin: -5px 0 0 -5px; box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent) 50%, transparent); }
+/* the dials: a tape of ticks that slides under the number as you drag */
+.dial { flex: 1; position: relative; height: 72px; display: grid; place-items: center; border-radius: 16px; overflow: hidden; cursor: ew-resize; touch-action: none; outline-offset: 2px;
+  background: color-mix(in srgb, var(--card2) 60%, transparent); }
+.dial .dial-tape { position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 22px);
+  background-position: calc(50% - var(--off, 0) * 22px) 0; background-size: 22px 14px; background-repeat: repeat-x;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); }
+.dial .dial-tape { background-position-y: 100%; }
+.dial output { position: relative; }
+.dial.held { box-shadow: inset 0 0 0 2px var(--accent); }
+/* logging on the Core: the sheet leaves the top of the screen to the Core, which frames the exercise's muscles */
+html.core-log .sheet { background: linear-gradient(rgba(0, 0, 0, 0) 0 24%, rgba(0, 0, 0, .55)); }
+html.core-log .sheet-card { max-height: 76vh; }
+/* the finish */
+.finish { position: fixed; left: 0; right: 0; top: 34%; z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; pointer-events: none;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, .8); }
+.finish[hidden] { display: none; }
+.finish b { font-size: 34px; letter-spacing: .04em; text-transform: uppercase; }
+.finish span { font-size: 15px; opacity: .9; }
+.finish.go { animation: finish-in 3.4s ease-out both; }
+@keyframes finish-in { 0% { opacity: 0; transform: scale(.85); filter: blur(6px); } 15% { opacity: 1; transform: scale(1); filter: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .finish.go { animation: none; } }
+/* Log set always in reach: pinned to the bottom of the sheet while the rest scrolls */
+.sh-fire { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 18px)); z-index: 3; margin: 6px -16px calc(-1 * (env(safe-area-inset-bottom) + 18px)); padding: 10px 16px calc(env(safe-area-inset-bottom) + 12px);
+  background: linear-gradient(transparent, var(--card) 22%); }
+.sh-fire .big { margin-top: 0; }
+[data-look="gotham"] .sh-fire { background: linear-gradient(transparent, #110f2e 22%); }
+html.core-log .dial, html.core-log .stepper button { height: 60px; }
+html.core-log .stepper output { font-size: 34px; }
+html.core-log .core-hud, html.core-log .core-lensbtn, html.core-log .core-hint { opacity: 0; transition: opacity .3s; }
+.finish { padding: 0 16px; text-align: center; }
+.finish b { font-size: clamp(26px, 8.5vw, 36px); line-height: 1.05; max-width: 100%; }

@@ -40,6 +40,7 @@ function defaults() {
       maxHr: 0,                                    // for heart-rate zones; 0 = use the highest seen on a run (at least 185)
       core: true,                                  // the 3D Living Core on Train (off = the flat Train screen)
       lens: false,                                 // the data lens: exact numbers pinned to the Core
+      sound: false,                                // interaction sounds (charge, dial ticks, finish)
     },
     goals: [
       { id: 1, ex: "pushup", reps: 40, kg: 0, label: "40 push-ups unbroken" },
@@ -271,11 +272,11 @@ function startClips() {
 // ---------- logging ----------
 let lastSet = null;   // the set the "Undo" button removes
 // after a set is logged: a new rank plays the dive clip; the first set of the day plays the suit-up clip
-function afterLog(before, first, set) {
+function afterLog(before, first, set, finished) {
   const n = streak(), r0 = rankOf(before), r1 = rankOf(n), up = n > before && r1.name !== r0.name && r1.from > 0;
   // the exercise is done for today when its planned number of working sets is reached
   const planned = suggest(set.ex, true).sets, working = S.sets.filter(s => s.ex === set.ex && !s.gtg && dayKey(s.t) === dayKey()).length;
-  const done = !logDay && !set.gtg && working === planned;
+  const done = !logDay && !set.gtg && working === planned && !(finished && coreOn());   // a finished round gets the Core's finish instead
   if (!up && !first && !done) return;
   setTimeout(() => {   // after the caller has shown its own toast or record card
     const open = !$("#modal").hidden, card = $("#modal-body .pr-card");
@@ -283,7 +284,7 @@ function afterLog(before, first, set) {
     else if (up) rankCard(r1, n);
     else if (done && open) card.insertAdjacentHTML("beforeend", `<p class="rankup">${EX[set.ex].name} done for today.</p>`);
     else if (done) doneCard(set.ex);
-    else if (!open) suitUp(n);
+    else if (!open && !(coreOn() && tab === "home" && !$("#sheet").hidden)) suitUp(n);   // on the Core, the set's energy flying in is the moment
   }, 60);
 }
 function doneCard(ex) {
@@ -309,9 +310,12 @@ function logSet(set) {
   const pv = QUICK_VAR.includes(set.ex) ? (set.v || 0) : 0, prBw = maxBw(set.ex, pv);
   const prior = setsOf(set.ex).filter(s => (s.v || 0) === (set.v || 0));
   const before = streak(), first = !logDay && !activeDays().has(dayKey());
+  const r0 = logDay ? null : openRound();   // the round open before this set (looked at before a new round starts: an empty new round would be tidied away)
   if (!logDay && dayKey(set.t) === dayKey()) startRound(set.ex, null, set.gtg, set.t);
   S.sets.push(set); lastSet = set; save();
-  flashAt = Date.now(); flashM = musclesOf(set); afterLog(before, first, set);
+  const finished = r0 && !openRound() ? r0 : null;   // this set completed a workout round
+  flashAt = Date.now(); flashM = musclesOf(set); afterLog(before, first, set, finished);
+  if (finished) queueFinish(finished);
   // records
   let pr = null;
   if (isHold(set.ex)) { if (set.reps > prBw) pr = `${set.reps} s ${varName(set.ex, pv).toLowerCase()} L-sit. Your longest hold.`; }
@@ -349,19 +353,22 @@ function openSheet(ex) {
   $("#sh-kg").closest(".field").hidden = isHold(ex);
   $("#sh-quote").innerHTML = "";
   drawSheet(); $("#sheet").hidden = false;
+  coreFocus(musclesOf({ ex, v: cur.v }));
+  $(".chg-alt").hidden = false;
 }
 function drawSheet() {
   const sg = suggest(cur.ex, true), rt = roundTarget(cur.ex), n = rt ? rt.n : S.sets.filter(s => s.ex === cur.ex && !s.gtg && dayKey(s.t) === curDay()).length, of = rt ? rt.planned : sg.sets;
   $("#sh-next").innerHTML = esc(rt ? `Back-off: ${rt.planned} × ${rt.reps}${loadText(cur.ex, rt.kg, rt.v)}` : sg.text.replace(/^Next:/, logDay ? "Plan:" : "Today:")) +
     `<span class="setn">${n >= of ? `all ${of} sets done ✓` : `set ${n + 1} of ${of}`}</span>`;
   $("#sh-reps").textContent = cur.reps;
+  document.querySelectorAll(".dial").forEach(el => { const f = el.dataset.dial; el.setAttribute("aria-valuenow", cur[f]); el.setAttribute("aria-valuetext", `${cur[f]}${f === "kg" ? " kilograms" : isHold(cur.ex) ? " seconds" : " reps"}`); });
   $("#sh-kg").textContent = cur.kg ? "+" + fmtKg(cur.kg) : "0";
   if (VARS[cur.ex]) $("#sh-var-seg").innerHTML = VARS[cur.ex].map((n, i) => `<button data-var="${i}" class="${cur.v === i ? "on" : ""}">${n}</button>`).join("");
   drawLast();
   const today = S.sets.map((s, i) => [s, i]).filter(([s]) => s.ex === cur.ex && dayKey(s.t) === curDay());
   $("#sh-today").innerHTML = today.length ? today.map(([s, i]) => `<button data-del-set="${i}" class="${s.gtg ? "gtg" : ""} ${pendingDel === i ? "del" : ""}" aria-label="${pendingDel === i ? "Tap again to remove this set" : "Set of " + s.reps + ", tap to remove"}">${pendingDel === i ? "Remove?" : `${s.reps}${loadText(s.ex, s.kg, s.v).replace(" @ ", " ")}${s.gtg ? " · GTG" : ""}`}</button>`).join("") + '<span class="muted tip">tap a set to remove it</span>' : `<span class="muted" style="background:none;padding:0">No sets yet ${logDay ? "that day" : "today"}</span>`;
 }
-function closeSheet() { $("#sheet").hidden = true; cur = null; render(); }
+function closeSheet() { $("#sheet").hidden = true; cur = null; coreFocus(null); render(); runFinish(); }
 // last time: the previous session's working sets for this exercise, and the set that matches the one you're on now
 function lastSession(ex) { const ss = sessions(ex).filter(x => x.d < curDay()); return ss[ss.length - 1] || null; }
 function sameRef(ex) {
@@ -387,6 +394,128 @@ function logCur() {
   // no toast here: the new set shows as a chip in the sheet (tap it twice to remove), and a toast would sit over the sheet's buttons
   if (pr) celebrate(pr); else { $("#sh-quote").innerHTML = quoteCard(nextQuote()); const c = document.querySelectorAll("#sh-today button"); if (c.length) c[c.length - 1].classList.add("new"); }
 }
+
+// ---------- charge to log (Living Core phase 3) ----------
+// Hold Log set: it charges (fill, ticks, a rising tone with sound on); release when full and the set fires, its energy
+// flying into the muscles on the Core. Released early, it drains. A plain tap logs where holding isn't wanted:
+// Reduce Motion, keyboards and screen readers (their "click" has no pointer), and the "log without charging" link.
+const CHARGE_MS = 650;
+let charge = null, chargeEatClick = false;
+document.addEventListener("pointerdown", e => {
+  const btn = e.target.closest && e.target.closest("#sh-log"); if (!btn || reduceMotion() || e.button > 0) return;
+  e.preventDefault(); unlockBeep();
+  charge = { t0: performance.now(), btn, id: e.pointerId, step: 0, full: false };
+  btn.classList.add("charging"); btn.querySelector(".chg-label").textContent = "Charging…"; haptic(); sfx("charge");
+  const tick = now => {
+    if (!charge) return; const k = Math.min(1, (now - charge.t0) / CHARGE_MS), st = Math.floor(k * 3);
+    btn.style.setProperty("--chg", k.toFixed(3));
+    if (st > charge.step) { charge.step = st; haptic(); }
+    if (k >= 1 && !charge.full) { charge.full = true; btn.classList.add("full"); btn.querySelector(".chg-label").textContent = "Release!"; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+});
+const chargeEnd = e => {
+  if (!charge || (e.pointerId !== undefined && e.pointerId !== charge.id)) return;
+  const c = charge; charge = null; chargeEatClick = true; setTimeout(() => { chargeEatClick = false; }, 400);
+  c.btn.classList.remove("charging", "full"); c.btn.style.setProperty("--chg", 0); sfx("stop");
+  if (e.type === "pointerup" && c.full) { c.btn.querySelector(".chg-label").textContent = "Log set"; fireSet(1.2); }
+  else { c.btn.querySelector(".chg-label").textContent = "Hold until full"; setTimeout(() => { const l = c.btn.querySelector(".chg-label"); if (l) l.textContent = "Log set"; }, 1400); }
+};
+document.addEventListener("pointerup", chargeEnd); document.addEventListener("pointercancel", chargeEnd);
+// log the sheet's set; its energy flies from the button into the muscles on the Core
+function fireSet(power) {
+  if (!cur) return;
+  const ms = musclesOf({ ex: cur.ex, v: cur.v }), from = $("#sh-log").getBoundingClientRect(), kg = cur.kg || 0;
+  logCur();
+  energyTo(ms, from, power * (.85 + Math.min(.6, kg / 25)));
+}
+function energyTo(ms, from, power) {
+  sfx("fire");
+  if (!coreMod || !coreOn() || tab !== "home" || coreMod.diving()) return;
+  const to = coreMod.screenPos(ms[0]) || { x: innerWidth / 2, y: innerHeight * .16 };
+  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2, mx = (x0 + to.x) / 2 + (to.x < x0 ? -60 : 60), my = Math.min(y0, to.y) - 40;
+  for (let i = 0; i < 7; i++) {   // an orb and a trail of sparks, along a curve
+    const o = document.createElement("i"); o.className = "energy" + (i ? " spark" : ""); document.body.appendChild(o);
+    const pts = [[x0, y0], [mx, my], [to.x, to.y]], frames = [0, .5, 1].map((k, j) => ({ transform: `translate(${pts[j][0]}px, ${pts[j][1]}px) scale(${i ? .6 - i * .06 : 1 + k * .3})`, opacity: j === 2 ? .2 : 1 }));
+    o.animate(frames, { duration: 560, delay: i * 26, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "both" }).onfinish = () => {
+      o.remove(); if (!i) { coreMod.pulse(ms, power); haptic(); sfx("hit"); }
+    };
+  }
+}
+// while the sheet is open on the Core, the Core frames the exercise's muscles in the space above the sheet
+function coreFocus(ms) {
+  const on = !!ms && coreOn() && tab === "home" && !logDay && coreMod && !coreMod.diving();
+  document.documentElement.classList.toggle("core-log", on);
+  if (coreMod) coreMod.setFocus(on ? ms : null, innerHeight * .13);
+}
+// a finished workout round: the sheet closes, the Core takes the whole screen and the round's energy spirals into it
+let pendingFinish = null;
+function queueFinish(r) {
+  const win = [r.t0, Infinity], sets = S.sets.filter(s => s.t >= win[0]), reps = sets.reduce((a, s) => a + s.reps, 0);
+  const i = rounds().indexOf(r);
+  pendingFinish = { title: i <= 0 ? "Workout complete" : `Workout ${i + 1} complete`, line: `${sets.length} set${sets.length === 1 ? "" : "s"} · ${reps} reps · ${Math.max(1, Math.round((Date.now() - r.t0) / 60000))} min` };
+  if (!coreOn() || logDay) { pendingFinish = null; return; }
+  setTimeout(() => { if ($("#modal").hidden) { if (!$("#sheet").hidden) closeSheet(); else runFinish(); } }, 700);   // a record card first, if one is showing
+}
+function runFinish() {
+  const f = pendingFinish; if (!f || !coreMod || !coreOn() || tab !== "home") return;
+  pendingFinish = null; window.scrollTo({ top: 0, behavior: "smooth" });
+  const el = $("#finish"); el.innerHTML = `<b>${esc(f.title)}</b><span>${esc(f.line)}</span>`; el.hidden = false;
+  el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+  setTimeout(() => { coreMod.finish(); sfx("finish"); haptic(); }, 300);
+  setTimeout(() => { el.hidden = true; }, 3600);
+}
+// a few synthesized sounds (Web Audio), only with sound on (More → Look → Sound)
+let chargeOsc = null;
+function sfx(kind) {
+  if (!S.settings.sound || !beepCtx) return;
+  try {
+    const A = beepCtx, now = A.currentTime, out = A.createGain(); out.connect(A.destination);
+    const tone = (f0, f1, dur, type = "sine", vol = .12) => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(.0008, now + dur); o.connect(g); g.connect(out); o.start(now); o.stop(now + dur + .02); return o; };
+    if (kind === "charge") { if (chargeOsc) try { chargeOsc.stop(); } catch (e) {} chargeOsc = tone(180, 720, CHARGE_MS / 1000 + .15, "sawtooth", .045); }
+    else if (kind === "stop") { if (chargeOsc) try { chargeOsc.stop(); } catch (e) {} chargeOsc = null; }
+    else if (kind === "tick") tone(1500, 1400, .03, "square", .025);
+    else if (kind === "fire") tone(900, 260, .22, "triangle", .1);
+    else if (kind === "hit") { tone(110, 55, .35, "sine", .28); tone(1800, 900, .25, "sine", .04); }
+    else if (kind === "finish") { [0, .12, .24].forEach((d, i) => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = [392, 494, 587][i]; g.gain.setValueAtTime(0, now + d); g.gain.linearRampToValueAtTime(.08, now + d + .05); g.gain.exponentialRampToValueAtTime(.0008, now + d + 1.6); o.connect(g); g.connect(out); o.start(now + d); o.stop(now + d + 1.7); }); }
+  } catch (e) {}
+}
+// ---------- dials: reps and kg by dragging, with momentum and a detent (tick) at each whole number ----------
+const DIAL_PX = 22;   // drag this far for one rep or one kilogram
+let dial = null;
+function dialSet(el, v) {
+  const f = el.dataset.dial, min = f === "reps" ? 1 : 0, max = f === "reps" ? 300 : 200, nv = Math.max(min, Math.min(max, Math.round(v)));
+  el.style.setProperty("--off", (((v % 1) + 1) % 1).toFixed(3));
+  if (cur && nv !== cur[f]) { cur[f] = nv; if (cur.ex === "pushup" && f === "kg" && cur.kg > 0) cur.v = 2; drawSheet(); haptic(); sfx("tick"); }
+}
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest && e.target.closest(".dial"); if (!el || !cur) return;
+  e.preventDefault(); el.setPointerCapture && el.setPointerCapture(e.pointerId); unlockBeep();
+  dial = { el, id: e.pointerId, x0: e.clientX, v0: cur[el.dataset.dial], vel: 0, lx: e.clientX, lt: performance.now() }; el.classList.add("held");
+});
+document.addEventListener("pointermove", e => {
+  if (!dial || e.pointerId !== dial.id) return;
+  const now = performance.now(); dial.vel = (dial.lx - e.clientX) / Math.max(1, now - dial.lt); dial.lx = e.clientX; dial.lt = now;
+  dial.v = dial.v0 + (dial.x0 - e.clientX) / DIAL_PX; dialSet(dial.el, dial.v);
+});
+const dialEnd = e => {
+  if (!dial || e.pointerId !== dial.id) return;
+  const d = dial; dial = null; d.el.classList.remove("held");
+  let v = d.v === undefined ? d.v0 : d.v, vel = performance.now() - d.lt > 80 ? 0 : d.vel / DIAL_PX * 1000, last = performance.now();
+  const glide = now => {   // momentum, then settle on the nearest whole number
+    const dt = (now - last) / 1000; last = now; v += vel * dt; vel *= Math.pow(.02, dt);
+    if (Math.abs(vel) > .6 && !reduceMotion()) { dialSet(d.el, v); requestAnimationFrame(glide); } else { dialSet(d.el, Math.round(v)); d.el.style.setProperty("--off", 0); }
+  };
+  requestAnimationFrame(glide);
+};
+document.addEventListener("pointerup", dialEnd); document.addEventListener("pointercancel", dialEnd);
+document.addEventListener("keydown", e => {
+  const el = e.target.closest && e.target.closest(".dial"); if (!el || !cur) return;
+  const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key]; if (!d) return;
+  e.preventDefault(); dialSet(el, cur[el.dataset.dial] + d);
+});
 
 // ---------- PR celebration ----------
 function celebrate(msg) {
@@ -2182,6 +2311,7 @@ function moreView() {
     <h3>Settings</h3>
     ${fold("training", "Training", "Groove sets, rest timer, rep ranges, heart rate", training)}
     <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "gotham") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
+      <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
       ${!webglOK ? `<p class="muted fnote">This phone's browser can't draw 3D here, so Train shows the flat screen.</p>` : reduceMotion() ? `<p class="muted fnote">Reduce Motion is on in your phone's settings, so Train shows the calm flat screen with the same numbers.</p>` : ""}
       ${st.look === "classic" ? `<div class="inrow"><label>Classic</label><div class="seg mini">
@@ -2303,7 +2433,7 @@ document.addEventListener("click", e => {
   if (d.daily) { const k = curDay(); S.daily[k] = S.daily[k] || {}; S.daily[k][d.daily] = !S.daily[k][d.daily]; save(); render(); return; }
   if (d.close !== undefined) { closeSheet(); return; }
   if (b.id === "suit" || b.id === "restgo") { b.hidden = true; return; }
-  if (d.closeModal !== undefined) { $("#modal").hidden = true; render(); return; }
+  if (d.closeModal !== undefined) { $("#modal").hidden = true; render(); runFinish(); return; }
   if (d.step) { const [f, n] = d.step.split(":"); cur[f] = Math.max(f === "reps" ? 1 : 0, Math.round((cur[f] + +n) * 10) / 10); if (cur.ex === "pushup" && f === "kg" && cur.kg > 0) cur.v = 2; drawSheet(); return; }
   if (d.var !== undefined) { cur.v = +d.var; if (cur.ex === "pushup" && cur.v < 2) cur.kg = 0; drawSheet(); return; }
   if (d.undo !== undefined) { undoLast(); return; }
@@ -2311,7 +2441,9 @@ document.addEventListener("click", e => {
   if (d.delSet !== undefined) { const i = +d.delSet;
     if (pendingDel === i) { S.sets.splice(i, 1); pendingDel = null; save(); toast("Set removed"); } else pendingDel = i;
     drawSheet(); return; }
-  if (b.id === "sh-log") { logCur(); return; }
+  if (b.id === "sh-log") { if (chargeEatClick) { chargeEatClick = false; return; } fireSet(1); return; }   // keyboard, screen reader, Reduce Motion: one tap logs
+  if (d.act === "log-now") { fireSet(1); return; }
+  if (d.soundSet) { S.settings.sound = d.soundSet === "1"; save(); if (S.settings.sound) { unlockBeep(); sfx("hit"); } render(); return; }
   if (d.same !== undefined && cur) { const r = sameRef(cur.ex); if (r) { cur.reps = r.reps; cur.kg = r.kg || 0; cur.v = r.v || 0; logCur(); } return; }
   if (d.prog) { progEx = d.prog; render(); return; }
   if (d.goalDone) { const g = S.goals.find(x => x.id === +d.goalDone); g.done = !g.done; save(); render(); return; }

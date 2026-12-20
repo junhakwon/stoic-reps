@@ -19,6 +19,7 @@
 <canvas id="core-canvas" aria-hidden="true" style="display:none"></canvas>
 <main id="view"></main>
 <div id="dive-ui" class="dive-ui" hidden></div>
+<div id="finish" class="finish" role="status" aria-live="polite" hidden></div>
 
 <nav class="tabs" aria-label="Sections">
   <button data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</button>
@@ -33,11 +34,16 @@
     <p id="sh-next" class="next"></p>
     <div id="sh-last" class="lastrow"></div>
     <div class="field"><label>Reps <span id="sh-per"></span></label>
-      <div class="stepper"><button data-step="reps:-1" aria-label="Fewer reps">−</button><output id="sh-reps" aria-live="polite"></output><button data-step="reps:1" aria-label="More reps">+</button></div></div>
+      <div class="stepper"><button data-step="reps:-1" aria-label="Fewer reps">−</button>
+        <div class="dial" data-dial="reps" role="slider" tabindex="0" aria-label="Reps"><i class="dial-tape" aria-hidden="true"></i><output id="sh-reps" aria-live="polite"></output></div>
+        <button data-step="reps:1" aria-label="More reps">+</button></div></div>
     <div class="field"><label>Added weight (kg) <span class="hint">0 = bodyweight</span></label>
-      <div class="stepper"><button data-step="kg:-1" aria-label="Less weight">−</button><output id="sh-kg" aria-live="polite"></output><button data-step="kg:1" aria-label="More weight">+</button></div></div>
+      <div class="stepper"><button data-step="kg:-1" aria-label="Less weight">−</button>
+        <div class="dial" data-dial="kg" role="slider" tabindex="0" aria-label="Added weight in kilograms"><i class="dial-tape" aria-hidden="true"></i><output id="sh-kg" aria-live="polite"></output></div>
+        <button data-step="kg:1" aria-label="More weight">+</button></div></div>
     <div id="sh-var" class="field" hidden><label>Push-up variation</label><div class="seg" id="sh-var-seg"></div></div>
-    <button id="sh-log" class="big primary">Log set</button>
+    <div class="sh-fire"><button id="sh-log" class="big primary charge" aria-label="Log set"><span class="chg-fill" aria-hidden="true"></span><span class="chg-label">Log set</span></button>
+    <button class="link chg-alt" data-act="log-now" hidden>Tap here to log without charging</button></div>
     <div id="sh-today" class="today-sets"></div>
     <div id="sh-quote"></div>
   </div>

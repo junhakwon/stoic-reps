@@ -72,7 +72,7 @@ function buildFigure(total) {
 
 const FIG_VS = `
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
 attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens;
 varying vec3 vCol; varying float vA;
@@ -99,7 +99,9 @@ void main() {
   float tw = .7 + .3 * sin(uTime * 2.3 + aSeed * 60.);
   vA = show * (.3 + .38 * act + .5 * hot + .15 * dev + wave * .5 + sel * .3 + spark * .4) * tw;
   vCol = col;
-  float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2;
+  float fl = uFlash[r];   // a set just fired into this muscle: it flares, then settles
+  col = mix(col, uHot, fl * .55); vA += fl * .55 * show;
+  float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2 + fl * 1.6;
   // the glow pass: the same points, larger and faint, added together into a soft luminous haze (crowded parts fainter)
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
   vA *= uFade;
@@ -154,6 +156,23 @@ void main() {
   gl_PointSize = uPx * (aKind > .5 ? (aSeed < uStreak ? 14. : 6.) : 6. + 10. * fract(aSeed * 7.3)) / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
+// the finish: a workout's energy spirals in from all around and pours into the heart
+const CINE_VS = `
+uniform float uP, uPx; uniform vec3 uHeart; attribute float aSeed, aAng, aRad;
+varying float vA;
+void main() {
+  float p = clamp(uP * (1. + aSeed * .35) - aSeed * .35, 0., 1.);
+  float e = p * p * (3. - 2. * p);
+  float ang = aAng + e * (5. + aSeed * 4.);
+  float r = aRad * (1. - e);
+  vec3 q = uHeart + vec3(cos(ang) * r, sin(ang * .7 + aSeed * 6.) * r * .6, sin(ang) * r);
+  vA = sin(3.1416 * p) * (.5 + .5 * aSeed) * step(.001, uP) * (1. - step(.999, uP));
+  vec4 mv = modelViewMatrix * vec4(q, 1.);
+  gl_PointSize = uPx * (14. + 22. * (1. - e)) / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const CINE_FS = `uniform vec3 uEmber, uHot; varying float vA;
+void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, 0., d); gl_FragColor = vec4(mix(uEmber, uHot, a) * a * a * vA, 1.); }`;
 const DUST_FS = `
 uniform vec3 uStar, uEmber; varying float vA; varying float vK;
 void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .0, d); a *= a;
@@ -177,7 +196,7 @@ function buildDust(n, ring) {
 }
 
 // ---------- the scene ----------
-let glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
+let cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
 let stage = null, lensEl = null, running = false, visible = false, raf = 0, last = 0, t0 = performance.now();
 let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = () => {}, onBeat = () => {};
 const view = { rot: .35, vrot: 0, tilt: .06, dist: 5, distTo: 5, idleAt: 0, hold: false };
@@ -199,7 +218,7 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -208,6 +227,13 @@ export function init(canvas, opts = {}) {
   dustMat = new T.ShaderMaterial({ vertexShader: DUST_VS, fragmentShader: DUST_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uPx: { value: Q.px }, uFade: { value: 1 }, uStreak: { value: 0 }, uStar: { value: new T.Color() }, uEmber: { value: new T.Color() } } });
   dust = new T.Points(buildDust(1600, RING), dustMat); dust.frustumCulled = false; group.add(dust);
+  { const n = 1800, seed = [], ang = [], rad = [], pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { seed.push(Math.random()); ang.push(Math.random() * 6.2832); rad.push(2.2 + Math.random() * 3); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3));
+    g.setAttribute("aSeed", new T.Float32BufferAttribute(seed, 1)); g.setAttribute("aAng", new T.Float32BufferAttribute(ang, 1)); g.setAttribute("aRad", new T.Float32BufferAttribute(rad, 1));
+    cineMat = new T.ShaderMaterial({ vertexShader: CINE_VS, fragmentShader: CINE_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uP: { value: 0 }, uPx: { value: Q.px }, uHeart: figMat.uniforms.uHeart, uEmber: figMat.uniforms.uEmber, uHot: figMat.uniforms.uHot } });
+    cine = new T.Points(g, cineMat); cine.frustumCulled = false; cine.visible = false; group.add(cine); }
   bgMat = new T.ShaderMaterial({ vertexShader: BG_VS, fragmentShader: BG_FS, depthWrite: false, depthTest: false,
     uniforms: { uBg: { value: new T.Color() }, uBg2: { value: new T.Color() }, uAura: { value: new T.Color() }, uRing: { value: new T.Color() }, uCenter: { value: new T.Vector2() },
       uHeartPx: { value: new T.Vector2() }, uRes: { value: new T.Vector2(1, 1) }, uAuraAmt: { value: .5 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uTime: { value: 0 } } });
@@ -241,6 +267,24 @@ export function hide() { visible = false; R.domElement.style.display = "none"; s
 export function reset() { view.rot = .35; view.vrot = 0; view.tilt = .06; view.distTo = 5; sel = -1; }
 export function quality() { return Q.level; }
 export function diving() { return mode !== "core"; }
+
+// while logging: turn the figure to show these muscles and frame them at height y (px from the top); null to let go
+let focus = null, focusOff = 0;
+export function setFocus(ms, y) {
+  if (!ms || !ms.length) { focus = null; view.distTo = 5; view.idleAt = performance.now(); return; }
+  const back = ms[0] === "lats";   // lats are on the back: turn around
+  focus = { regs: ms.map(m => REG.indexOf(m)).filter(i => i >= 0), y, rot: back ? Math.PI : 0 };
+  view.vrot = 0; view.distTo = 3.7; start();
+}
+// a set fired: those muscles flare (power 0-1.5) and settle over a second or so
+export function pulse(ms, power = 1) { for (const m of ms) { const i = REG.indexOf(m); if (i >= 0) figMat.uniforms.uFlash.value[i] = Math.min(1.6, figMat.uniforms.uFlash.value[i] + power); } start(); }
+// where a muscle is on screen now (the side facing you), for the energy that flies to it
+export function screenPos(m) {
+  const i = REG.indexOf(m); if (i < 0 || !cam) return null; group.updateMatrixWorld();
+  let best = null; for (const v of anchors[i]) { const p = project(v); if (!best || p.z < best.z) best = p; } return best;
+}
+// a workout is done: its energy spirals into the heart (about 2.6 s)
+export function finish() { cineT = performance.now(); cine.visible = true; for (let i = 0; i < 8; i++) figMat.uniforms.uFlash.value[i] = Math.max(figMat.uniforms.uFlash.value[i], .6); start(); }
 
 // fly into muscle m and through its time tunnel. rings: CoreModel.rings(...); opts: { labels: [text per ring], el (the
 // overlay that takes the gestures), labelsEl, onRing(i), onTime(i), onExit() }
@@ -288,17 +332,26 @@ function frame(now) {
   governor(dt * 1000);
   if (mode !== "core") return diveFrame(now, dt);
   const rect = stage && stage.isConnected ? stage.getBoundingClientRect() : null;
-  if (!rect || rect.bottom < 0) return;   // the Core is scrolled away: draw nothing (saves battery)
+  if (!focus && cineT < 0 && (!rect || rect.bottom < 0)) return;   // the Core is scrolled away: draw nothing (saves battery)
+  { const f = figMat.uniforms.uFlash.value; for (let i = 0; i < 9; i++) f[i] *= Math.pow(.25, dt); }
+  if (cineT >= 0) { const k = (now - cineT) / 2600; cineMat.uniforms.uP.value = Math.min(1, k); if (k >= 1) { cineT = -1; cine.visible = false; cineMat.uniforms.uP.value = 0; } }
   const t = (now - t0) / 1000, u = figMat.uniforms;
   // turning: inertia, then a slow drift after a few seconds alone
-  if (!view.hold) { view.rot += view.vrot * dt; view.vrot *= Math.pow(.06, dt); if (now - view.idleAt > 4000 && !lensOn && sel < 0) view.rot += .07 * dt; }   // the idle drift stops while you read the lens or a muscle
+  if (focus) { let d = focus.rot - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * 4); }
+  else if (!view.hold) { view.rot += view.vrot * dt; view.vrot *= Math.pow(.06, dt); if (now - view.idleAt > 4000 && !lensOn && sel < 0) view.rot += .07 * dt; }   // the idle drift stops while you read the lens or a muscle
   view.dist += (view.distTo - view.dist) * Math.min(1, dt * 6);
   group.rotation.set(view.tilt, view.rot, 0);
   group.position.y = Math.sin(t * .5) * .025;   // it floats
-  // the camera frames the figure in the middle of the Core area as it scrolls
-  const cy = rect.top + rect.height * .5, h = innerHeight;
+  // the camera frames the figure in the middle of the Core area as it scrolls; while logging, it frames the focused muscles
+  const h = innerHeight, cy = rect ? rect.top + rect.height * .5 : h / 2;
   cam.position.set(0, 0, view.dist); cam.lookAt(0, 0, 0);
-  cam.setViewOffset(innerWidth, h, 0, h / 2 - cy, innerWidth, h); cam.updateProjectionMatrix();
+  if (focus) {
+    cam.clearViewOffset(); cam.updateProjectionMatrix(); group.rotation.set(view.tilt, view.rot, 0); group.updateMatrixWorld();
+    let y0 = 0, n = 0; for (const i of focus.regs) for (const v of anchors[i]) { y0 += project(v).y; n++; }
+    focusOff += ((n ? y0 / n - focus.y : 0) - focusOff) * Math.min(1, dt * 6);
+    cam.setViewOffset(innerWidth, h, 0, focusOff, innerWidth, h);
+  } else { focusOff = h / 2 - cy; cam.setViewOffset(innerWidth, h, 0, focusOff, innerWidth, h); }
+  cam.updateProjectionMatrix();
   // heartbeat
   const hb = state ? state.heart : { bpm: 50, strength: .3 }, beatT = (t * hb.bpm / 60) % 1, prevBeat = u.uBeat.value;
   u.uBeat.value = beatT; u.uBeatStr.value = hb.strength * (state && state.reduce ? .3 : 1); bgMat.uniforms.uBeat.value = beatT; bgMat.uniforms.uBeatStr.value = u.uBeatStr.value;
@@ -390,7 +443,7 @@ function governor(ms) {
 }
 function applyQ() {
   Q.px = [Math.min(2, devicePixelRatio || 1), 1.5, 1.2, 1][Q.level];
-  R.setPixelRatio(Q.px); size(); figMat.uniforms.uPx.value = Q.px; dustMat.uniforms.uPx.value = Q.px;
+  R.setPixelRatio(Q.px); size(); figMat.uniforms.uPx.value = Q.px; dustMat.uniforms.uPx.value = Q.px; cineMat.uniforms.uPx.value = Q.px;
   fig.geometry.setDrawRange(0, Math.round(figCount * [1, 1, .75, .55][Q.level]));
   glow.visible = Q.level < 3;   // the lightest setting drops the haze
 }

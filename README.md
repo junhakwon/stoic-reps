@@ -20,7 +20,9 @@ Scriptable app. Unbothered hands it your streak and today's workout when you tap
 Train's home is a 3D figure of your training (core/core.js, Three.js in vendor/, rebuilt with `sh tools/build-three.sh`):
 muscles glow by recent load, grow denser with 12 weeks of development, the streak is the heartbeat, and the data lens pins
 exact numbers to each muscle. Tap a muscle to fly into its time tunnel (core/dive.js): every session that worked it is a ring
-(size = volume, brightness = intensity, records blaze); drag up to go back in time, tap a ring for its numbers. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
+(size = volume, brightness = intensity, records blaze); drag up to go back in time, tap a ring for its numbers. Logging a set is a charge: hold Log set until it's full and release, and its energy flies into
+those muscles on the Core (a tap logs with Reduce Motion, a keyboard or a screen reader, or via the link under the button);
+reps and kg are drag dials with a detent per unit. Finishing a workout round plays the finish on the Core. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
 ## Tests
