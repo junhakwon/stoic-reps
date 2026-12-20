@@ -9,7 +9,7 @@ const seed = () => {
   for (let w = 11; w >= 0; w--) { const o = w * 7; add(o + 1, "pullup", 10, 3); add(o + 2, "pushup", 20, 3); if (w < 6) add(o + 3, "squat", 12, 3); }
   add(0, "pushup", 22, 4);
   runs.push({ t: now - 2 * day, dur: 1800, dist: 5000, sport: "run", hr: {}, trace: [], src: "hand" });
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, settings: { look: "gotham" } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, settings: { ui: "full", look: "gotham" } }));
 };
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });

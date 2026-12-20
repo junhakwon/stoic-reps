@@ -10,7 +10,7 @@ const seed = () => {   // a year: strength 3-4 days a week (some weeks only 2), 
     if (dow === 4 && w % 4 !== 2) runs.push({ t: now - d * day - 9e6, dur: 1800, dist: 5000, sport: "run", hr: {}, trace: [], src: "hand" });
     if (dow === 6 && w % 5 === 0) wods.push({ t: now - d * day - 3e6, t0: now - d * day - 4e6, id: "starter", fmt: "rft", res: 600, vol: {}, load: { quads: 2, chest: 1.5 } });
   }
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, wods, settings: { look: "gotham" } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, wods, settings: { ui: "full", look: "gotham" } }));
 };
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });

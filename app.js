@@ -42,6 +42,7 @@ function defaults() {
       lens: false,                                 // the data lens: exact numbers pinned to the Core
       sound: false,                                // interaction sounds (charge, dial ticks, finish)
       ambient: false,                              // the Core's generative soundscape
+      ui: "bare",                                  // Train: "bare" = just the Core and Begin; "full" = everything showing
     },
     goals: [
       { id: 1, ex: "pushup", reps: 40, kg: 0, label: "40 push-ups unbroken" },
@@ -274,6 +275,7 @@ function startClips() {
 let lastSet = null;   // the set the "Undo" button removes
 // after a set is logged: a new rank plays the dive clip; the first set of the day plays the suit-up clip
 function afterLog(before, first, set, finished) {
+  if (typeof ordActive === "function" && ordActive()) return;   // Orders shows its own moments
   const n = streak(), r0 = rankOf(before), r1 = rankOf(n), up = n > before && r1.name !== r0.name && r1.from > 0;
   // the exercise is done for today when its planned number of working sets is reached
   const planned = suggest(set.ex, true).sets, working = S.sets.filter(s => s.ex === set.ex && !s.gtg && dayKey(s.t) === dayKey()).length;
@@ -453,6 +455,7 @@ function coreFocus(ms) {
 // a finished workout round: the sheet closes, the Core takes the whole screen and the round's energy spirals into it
 let pendingFinish = null;
 function queueFinish(r) {
+  if (typeof ordActive === "function" && ordActive()) return;
   const win = [r.t0, Infinity], sets = S.sets.filter(s => s.t >= win[0]), reps = sets.reduce((a, s) => a + s.reps, 0);
   const i = rounds().indexOf(r);
   pendingFinish = { title: i <= 0 ? "Workout complete" : `Workout ${i + 1} complete`, line: `${sets.length} set${sets.length === 1 ? "" : "s"} · ${reps} reps · ${Math.max(1, Math.round((Date.now() - r.t0) / 60000))} min` };
@@ -890,6 +893,15 @@ function corePickCard(m) {
       <div><b>${Math.round(dv.score * 100)}</b><span>12-week development</span></div></div>
     <p class="cp-note">${dv.weeks} of 12 weeks trained · ${dv.sessions} days · ${dv.volume} load units</p></div>`;
 }
+// the one line under Begin: what the first order will be
+function beginLine() {
+  const p = (() => { const o = openRound(); return o ? roundView(o, null, recovery()) : proposal(); })();
+  if (p.kind === "walk") return "an easy walk";
+  if (p.kind === "groove") return "easy groove sets";
+  const left = p.plan ? p.plan.filter(o => (o.doneN || 0) < o.planned) : [];
+  if (!left.length) return p.run && !p.run.done ? "a run" : "rest";
+  return left.map(o => EX[o.ex].short || EX[o.ex].name).join(" · ");
+}
 function coreHomeView() {
   const d = curDay(), st = muscleState(), p = panelNow(), c = coreData(), lens = S.settings.lens;
   const summary = `Your Core: ${c.ready}% ready. ` + Object.keys(MUSCLES).map(m => `${MUSCLES[m].name} ${c.m[m].rec}%, ${HEAT_WORD[c.m[m].state]}`).join("; ") + `. Heartbeat ${c.heart.bpm} beats a minute, ${c.streak}-day streak.`;
@@ -903,11 +915,14 @@ function coreHomeView() {
         <button class="core-lensbtn${lens ? " on" : ""}" data-act="core-lens" aria-pressed="${lens}">◎ Lens</button>
         <button class="core-skybtn" data-act="sky-open" aria-label="Your sky: every workout as a star">✦ Sky</button>
         <button class="core-weekbtn" data-act="replay" aria-label="Replay your week">▶ Week</button>
+        ${corePick || logDay ? "" : `<button class="core-begin" data-ord="begin">Begin<small>${esc(beginLine())}</small></button>`}
         <div class="core-pull" aria-hidden="true">✦ Let go to look up at your sky</div>
         <div id="core-lens" class="core-lens${lens ? "" : " off"}"></div>
         ${corePick ? corePickCard(corePick) : lens ? "" : `<p class="core-hint" aria-hidden="true">Drag to turn · pinch · tap a muscle</p>`}
         <div class="core-sr"><span class="sr">Muscles:</span>${Object.keys(MUSCLES).map(m => `<button data-core-pick="${m}">${MUSCLES[m].name}, ${c.m[m].rec}%</button>`).join("")}</div>
       </section>`
+    + `<button class="bare-more" data-act="bare-more" aria-expanded="false">Everything else</button>`
+    + (S.settings.ui !== "full" ? `<button class="bare-less" data-act="bare-less">Just the Core ⌃</button>` : "")
     + '<div class="core-drawer">' + tickRow()
     + '<div class="dock" role="tablist" aria-label="Today">' + PANELS.map(([k, nm]) => { const b = panelBadge(k);
         return '<button role="tab" id="tab-' + k + '" aria-controls="panel" data-panel="' + k + '" class="' + (k === p ? "on" : "") + '" aria-selected="' + (k === p) + '"><span>' + nm + '</span>' + (b ? '<em>' + b + '</em>' : "") + '</button>'; }).join("") + '</div>'
@@ -1063,9 +1078,11 @@ function yearGrid() {
 }
 
 // after each render: hand the Core its stage and fresh data, or put it away
+let bareOpen = false;   // "Everything else" opened (for this visit to the app)
 function syncCore() {
   const on = tab === "home" && coreOn(), stage = $("#core-stage");
   document.documentElement.classList.toggle("core-mode", on);
+  document.documentElement.classList.toggle("bare", on && S.settings.ui !== "full" && !bareOpen && !logDay);
   ambientSync();
   if (!on) { if (coreMod) coreMod.hide(); return; }
   const go = m => { if (tab !== "home" || !coreOn()) return; const c = coreData();
@@ -1127,6 +1144,7 @@ function homeView() {
     + '<span>' + dayLabel(d) + '</span><button data-day="1" aria-label="Next day" ' + (logDay ? "" : "disabled") + '>›</button></div></div>'
     + (logDay ? '<p class="muted daynote">Creatine, protein and any sets you log now go to ' + (dayLabel(d).toLowerCase() === "yesterday" ? "yesterday" : dayLabel(d)) + '. <button class="link" data-day="0">Back to today</button></p>' : "")
     + readyCard(st)
+    + (logDay ? "" : `<button class="big primary flat-begin" data-ord="begin">Begin · ${esc(beginLine())}</button>`)
     + '<div class="dock" role="tablist" aria-label="Today">' + PANELS.map(([k, nm]) => { const b = panelBadge(k);
         return '<button role="tab" id="tab-' + k + '" aria-controls="panel" data-panel="' + k + '" class="' + (k === p ? "on" : "") + '" aria-selected="' + (k === p) + '"><span>' + nm + '</span>' + (b ? '<em>' + b + '</em>' : "") + '</button>'; }).join("") + '</div>'
     + '<div class="panel" id="panel" role="tabpanel" aria-labelledby="tab-' + p + '" data-p="' + p + '">' + panelHtml(p, st) + '</div>'
@@ -2508,6 +2526,7 @@ function moreView() {
     <h3>Settings</h3>
     ${fold("training", "Training", "Groove sets, rest timer, rep ranges, heart rate", training)}
     <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "gotham") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
+      <div class="inrow"><label>Train screen (with the Living Core)</label><div class="seg mini"><button data-ui-set="bare" class="${st.ui !== "full" ? "on" : ""}">Just the Core</button><button data-ui-set="full" class="${st.ui === "full" ? "on" : ""}">Everything</button></div></div>
       <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Ambient sound on the Core (a drone, your heartbeat, notes that brighten as you recover)</label><div class="seg mini"><button data-ambient-set="1" class="${st.ambient ? "on" : ""}">On</button><button data-ambient-set="0" class="${!st.ambient ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
@@ -2577,6 +2596,8 @@ document.addEventListener("click", e => {
   if (d.corePick) { startDive(d.corePick); return; }
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
   if (d.act === "sky-open") { openSkyView(); return; }
+  if (d.act === "bare-more") { bareOpen = true; syncCore(); haptic(); return; }
+  if (d.act === "bare-less") { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }
   if (d.act === "replay" || d.act === "replay-again") { startReplay(); return; }
   if (d.act === "replay-skip") { replayEnd(true); return; }
   if (d.act === "replay-close") { stopReplay(); return; }
@@ -2649,6 +2670,7 @@ document.addEventListener("click", e => {
     drawSheet(); return; }
   if (b.id === "sh-log") { if (chargeEatClick) { chargeEatClick = false; return; } fireSet(1); return; }   // keyboard, screen reader, Reduce Motion: one tap logs
   if (d.act === "log-now") { fireSet(1); return; }
+  if (d.uiSet) { S.settings.ui = d.uiSet; bareOpen = false; save(); render(); return; }
   if (d.ambientSet) { S.settings.ambient = d.ambientSet === "1"; save(); if (S.settings.ambient) unlockBeep(); render(); setTimeout(ambientSync, 80); return; }
   if (d.soundSet) { S.settings.sound = d.soundSet === "1"; save(); if (S.settings.sound) { unlockBeep(); sfx("hit"); } render(); return; }
   if (d.same !== undefined && cur) { const r = sameRef(cur.ex); if (r) { cur.reps = r.reps; cur.kg = r.kg || 0; cur.v = r.v || 0; logCur(); } return; }

@@ -16,6 +16,16 @@ Invictus, Kipling, Shakespeare, Frankl and others (see quotes.js for sources).
 Home-screen widget: iPhone doesn't let web apps make widgets, so `widget/unbothered-widget.js` is a script for the free
 Scriptable app. Unbothered hands it your streak and today's workout when you tap ⇪ Widget (More → Home-screen widget has the setup).
 
+## Orders, the camera and the ghost
+Train opens on just the Core and one button: **Begin** (More → Look → Train screen → Everything brings the full screen back;
+"Everything else" under Begin opens it for a visit). Begin gives one order at a time, full screen ("10 SQUATS"), from the same
+plan as the workout card (orders.js): tap anywhere when done, rest while the clock runs down, and the next order comes by
+itself, spoken if you like. − / + in the rest fixes the set if you did fewer or more.
+**◉ Camera**: prop the phone up and it counts your reps (cam.js, core/reps.js): MediaPipe's pose model in vendor/mediapipe runs
+on the phone (no frame leaves it); only full-range reps count, a half rep is called out, and the set logs itself once you
+stop. The rep times are kept on the set (`rt`, ms from the order appearing), so next time your **ghost** (ghost.js) races you
+at that pace; untimed sets just give the ghost's number. After each set: who won.
+
 ## Living Core
 Train's home is a 3D figure of your training (core/core.js, Three.js in vendor/, rebuilt with `sh tools/build-three.sh`):
 muscles glow by recent load, grow denser with 12 weeks of development, the streak is the heartbeat, and the data lens pins
@@ -32,5 +42,6 @@ default. The model behind it is core/model.js. With Reduce Motion on, without We
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
 ## Tests
-- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations, weekly replay). No dependencies.
-- `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium).
+- `node --test tests/*.test.mjs`: camera rep counting (core/reps.js) and the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations, weekly replay). No dependencies.
+- `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium). With `CAM_VIDEO=squat.y4m` it also
+  runs the camera test on a real exercise video (see tests/e2e/cam.e2e.cjs for the one used).

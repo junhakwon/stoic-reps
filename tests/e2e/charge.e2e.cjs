@@ -7,7 +7,7 @@ const seed = () => {
   const day = 864e5, now = Date.now(), sets = [];
   const add = (d, ex, reps, n) => { for (let i = 0; i < n; i++) sets.push({ t: now - d * day - 3600e3 + i * 60e3, ex, reps, kg: 0, v: 0, gtg: false }); };
   for (let w = 6; w >= 0; w--) { add(w * 7 + 2, "pushup", 20, 3); add(w * 7 + 4, "squat", 12, 3); }
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs: [], settings: { look: "gotham", sound: true } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs: [], settings: { ui: "full", look: "gotham", sound: true } }));
 };
 const n = p => p.evaluate(() => S.sets.length);
 // close a record / "done for today" card left by an earlier step (it sits over the sheet)
