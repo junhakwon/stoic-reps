@@ -16,6 +16,11 @@ Invictus, Kipling, Shakespeare, Frankl and others (see quotes.js for sources).
 Home-screen widget: iPhone doesn't let web apps make widgets, so `widget/unbothered-widget.js` is a script for the free
 Scriptable app. Unbothered hands it your streak and today's workout when you tap ⇪ Widget (More → Home-screen widget has the setup).
 
+## Void
+The default look (looks.css): the Orders screen everywhere. Black, off-white, giant numbers, no cards. Progress opens on a few
+big numbers (your best set, streak, 30-day reps and km); the body map is flat shapes. Gotham, Marble and Classic are still in
+More → Look. Train's three words stay at the bottom in "Just the Core", so Progress and More are always one tap away.
+
 ## Orders, the camera and the ghost
 Train opens on just the Core and one button: **Begin** (More → Look → Train screen → Everything brings the full screen back;
 "Everything else" under Begin opens it for a visit). Begin gives one order at a time, full screen ("10 SQUATS"), from the same

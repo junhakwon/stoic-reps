@@ -1136,3 +1136,19 @@ html.bare .core-begin { bottom: calc(env(safe-area-inset-bottom) + 70px); }
 html.bare .bare-more { display: block; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); z-index: 4;
   min-height: 44px; padding: 0 18px; font-size: 13px; font-weight: 600; letter-spacing: .06em; color: rgba(255, 255, 255, .5); background: none; }
 html.core-mode:not(.bare) .bare-less { display: block; margin: 10px auto 0; min-height: 44px; padding: 0 18px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .55); background: none; position: relative; z-index: 2; }
+
+/* ===== Progress headline: numbers, as big as they can be ===== */
+.ph { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 16px; margin: 4px 0 26px; }
+.ph-cell { display: flex; flex-direction: column; min-width: 0; }
+.ph-cell b { font-size: clamp(44px, 14vw, 64px); font-weight: 900; line-height: .9; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.ph-cell.ph-hero { grid-column: 1 / -1; }
+.ph-cell.ph-hero b { font-size: clamp(130px, 46vw, 240px); line-height: .8; margin-left: -.04em; }
+.ph-w { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; margin-top: 8px; }
+.ph-cell.ph-hero .ph-w { font-size: clamp(22px, 7vw, 32px); letter-spacing: 0; }
+.ph-s { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.ph-go { display: flex; gap: 8px; margin: 0 0 22px; }
+.ph-link { min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--card2); font-weight: 700; font-size: 14px; }
+/* "Just the Core" keeps the three words at the bottom: Progress and More are one tap away */
+html.bare .tabs { display: flex; z-index: 5; }
+html.bare .core-begin { bottom: calc(env(safe-area-inset-bottom) + 122px); }
+html.bare .bare-more { bottom: calc(env(safe-area-inset-bottom) + 70px); min-height: 40px; }

@@ -72,6 +72,7 @@
   // colours of the space: the look sets the family, the hour shifts it (deep blue at night, rose at dawn,
   // clear teal by day, amber-magenta at dusk). Colours are [r, g, b] in 0-1.
   const LOOK = {
+    void: { bg: [.008, .008, .012], bg2: [.04, .04, .05], calm: [.78, .84, .96], ember: [1, .42, .26], hot: [1, .97, .92], dormant: [.2, .2, .23], star: [.9, .9, .95] },
     gotham: { bg: [.02, .015, .07], bg2: [.07, .03, .17], calm: [.15, .88, 1], ember: [1, .18, .48], hot: [1, .93, .98], dormant: [.24, .25, .45], star: [.75, .7, 1] },
     marble: { bg: [.05, .035, .025], bg2: [.16, .10, .05], calm: [.95, .78, .45], ember: [1, .45, .15], hot: [1, .97, .86], dormant: [.33, .28, .22], star: [1, .9, .75] },
     classic: { bg: [.04, .045, .055], bg2: [.10, .09, .08], calm: [.85, .64, .26], ember: [1, .42, .2], hot: [1, .96, .88], dormant: [.3, .3, .32], star: [.9, .88, .82] },

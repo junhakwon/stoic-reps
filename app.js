@@ -71,6 +71,7 @@ function fillIn(s) {
   const d = defaults().settings;
   s.settings = Object.assign({}, d, s.settings);
   for (const k of ["ranges", "gtg", "gtgKg", "rest", "baseline"]) s.settings[k] = Object.assign({}, d[k], s.settings[k]);
+  if (!s.settings.lookV) { s.settings.look = "void"; s.settings.lookV = 1; }   // the radical redesign: everyone starts on Void once
   if (!Array.isArray(s.runs)) s.runs = [];
   if (!Array.isArray(s.wods)) s.wods = [];
   return s;
@@ -837,11 +838,11 @@ function runsProgress() {
 
 // ---------- screens ----------
 let tab = "home", progEx = "pullup";
-const LOOKS = { gotham: { name: "Gotham", theme: "dark", color: "#0b0822" }, marble: { name: "Marble", theme: "light", color: "#ece6da" }, classic: { name: "Classic", theme: null, color: "#111214" } };
+const LOOKS = { void: { name: "Void", theme: "dark", color: "#050507" }, gotham: { name: "Gotham", theme: "dark", color: "#0b0822" }, marble: { name: "Marble", theme: "light", color: "#ece6da" }, classic: { name: "Classic", theme: null, color: "#111214" } };
 function render() {
   memoBox.clear();
   // the look (Gotham, Marble or Classic) sets the whole visual style; Classic keeps its own dark/light switch
-  const look = LOOKS[S.settings.look] ? S.settings.look : "gotham", root = document.documentElement;
+  const look = LOOKS[S.settings.look] ? S.settings.look : "void", root = document.documentElement;
   root.dataset.look = look; root.dataset.theme = look === "classic" ? S.settings.theme : LOOKS[look].theme;
   const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = look === "classic" ? (S.settings.theme === "light" ? "#f4f1ea" : "#111214") : LOOKS[look].color;
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
@@ -867,7 +868,7 @@ function coreData() {
     for (const m in MUSCLES) out.m[m] = { ...CoreModel.heat(st[m].rec, st[m].d), rec: st[m].rec, d: st[m].d, what: st[m].what, dev: dev[m] };
     out.ready = Math.round(Object.keys(MUSCLES).reduce((t, m) => t + st[m].rec, 0) / Object.keys(MUSCLES).length);
     out.heart = CoreModel.heartbeat(info); out.streak = info.n; out.rank = rankOf(info.n).name;
-    const d = new Date(); out.pal = CoreModel.palette(d.getHours() + d.getMinutes() / 60, LOOKS[S.settings.look] ? S.settings.look : "gotham");
+    const d = new Date(); out.pal = CoreModel.palette(d.getHours() + d.getMinutes() / 60, LOOKS[S.settings.look] ? S.settings.look : "void");
     return out;
   });
 }
@@ -2357,7 +2358,15 @@ function softAlpha(d, W, H) {   // a mask's alpha (0-1), box-blurred twice so mu
   }
   return a;
 }
+// the Void look's body: flat shapes, no photo. Worked muscles in off-white (brighter = worked harder), the rest near-black
+function voidBody(st, cls) {
+  const lit = Object.keys(MUSCLES).filter(m => st[m].g > 0);
+  const label = `Trained in the last week: ${lit.map(m => MUSCLES[m].name).join(", ") || "nothing yet"}`;
+  const shapes = Object.keys(MUSCLES).map(m => MUSCLES[m].p.map(p => `<polygon points="${p}" fill="${st[m].g > 0 ? "#f4f2ea" : "#1b1b21"}" fill-opacity="${st[m].g > 0 ? (.35 + .65 * st[m].g).toFixed(2) : 1}"/>`).join("")).join("");
+  return `<svg class="body vbody ${cls}" viewBox="0 0 182 450" role="img" aria-label="${label}"><polygon points="${HEAD}" fill="#1b1b21"/>${shapes}<g class="hit">${Object.keys(MUSCLES).map(m => MUSCLES[m].p.map(p => `<polygon points="${p}" data-muscle="${m}"/>`).join("")).join("")}</g></svg>`;
+}
 function bodySvg(st, cls) {
+  if (document.documentElement.dataset.look === "void") return voidBody(st, cls);
   const lit = Object.keys(MUSCLES).filter(m => st[m].g > 0), src = figure(st);
   const hits = Object.keys(MUSCLES).map(m => MUSCLES[m].p.map(p => `<polygon points="${p}" data-muscle="${m}"/>`).join("")).join("");
   const label = `Trained in the last week: ${lit.map(m => MUSCLES[m].name).join(", ") || "nothing yet"}`;
@@ -2408,6 +2417,31 @@ function muscleInfo(m) {
     : `${MUSCLES[m].name}: last trained ${agoText(s.d)} (${s.what}), ${s.rec}% recovered.${s.rec < 50 ? " Give it rest or go light." : s.g ? "" : " Gone gray — time for " + how.join(" or ") + "."}`);
 }
 
+// the top of Progress: a few things you've done, as big as they can be. No cards; numbers.
+function progressHero() {
+  const today = dayKey(), d30 = addDays(today, -29), d60 = addDays(today, -59), d56 = addDays(today, -55);
+  const work = S.sets.filter(s => !s.gtg);
+  // the lift you do most: its best unbroken set, and how far it's come in 8 weeks
+  const cnt = {}; for (const s of work) if (!s.kg && !isHold(s.ex)) cnt[s.ex] = (cnt[s.ex] || 0) + 1;
+  const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+  const out = [];
+  if (main) {
+    const bw = work.filter(s => s.ex === main && !s.kg && !(s.v || 0)), best = Math.max(0, ...bw.map(s => s.reps)), then = Math.max(0, ...bw.filter(s => dayKey(s.t) < d56).map(s => s.reps));
+    out.push({ hero: true, n: Math.max(best, maxBw(main)), w: `${EX[main].name.toLowerCase()} unbroken`, s: then && best > then ? `+${best - then} in 8 weeks` : maxBw(main) > best ? "your best, from before the app" : "your best" });
+  }
+  const info = streakInfo();
+  out.push({ n: info.n, w: info.n === 1 ? "day streak" : "day streak", s: info.best > info.n ? `best ${info.best}` : info.n ? "your best" : "start one today" });
+  const reps = (a, b) => work.filter(s => { const k = dayKey(s.t); return k >= a && k < b; }).reduce((t, s) => t + (isHold(s.ex) ? 0 : s.reps), 0);
+  const r30 = reps(d30, addDays(today, 1)), r60 = reps(d60, d30);
+  out.push({ n: r30.toLocaleString(), w: "reps in 30 days", s: r60 ? `${r30 >= r60 ? "+" : "−"}${Math.abs(Math.round((r30 / r60 - 1) * 100))}% on the 30 before` : "" });
+  const km = S.runs.filter(r => dayKey(r.t) >= d30 && r.dist).reduce((t, r) => t + r.dist, 0) / 1000;
+  if (km > 0) out.push({ n: km >= 100 ? Math.round(km) : km.toFixed(1), w: "km in 30 days", s: `${S.runs.filter(r => dayKey(r.t) >= d30).length} sessions` });
+  const days = new Set([...work, ...S.runs, ...S.wods].map(x => dayKey(x.t)).filter(k => k >= d30)).size;
+  out.push({ n: days, w: "days trained of 30", s: "" });
+  const cell = x => `<div class="ph-cell${x.hero ? " ph-hero" : ""}"><b>${esc(String(x.n))}</b><span class="ph-w">${esc(x.w)}</span>${x.s ? `<span class="ph-s">${esc(x.s)}</span>` : ""}</div>`;
+  return `<section class="ph" aria-label="Your progress">${out.map(cell).join("")}</section>
+    <div class="ph-go"><button class="ph-link" data-act="replay">▶ Your week</button>${coreOn() ? `<button class="ph-link" data-act="ph-sky">✦ Your sky</button>` : ""}</div>`;
+}
 function progressView() {
   const ex = progEx, all = setsOf(ex);
   const chips = Object.keys(EX).map(k => `<button data-prog="${k}" class="${k === ex ? "on" : ""}">${EX[k].name}</button>`).join("");
@@ -2451,9 +2485,9 @@ function progressView() {
   const pt = S.settings.progTab || "body";
   const seg = `<div class="seg ptabs" role="tablist">${[["body", "Body"], ["lifts", "Lifts"], ["cardio", "Cardio"]].map(([k, n]) =>
     `<button role="tab" aria-selected="${k === pt}" data-ptab="${k}" class="${k === pt ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  if (pt === "body") return `<h1>Progress</h1>${seg}${bodyMap()}${calendarCard()}${yearGrid()}${bodyWeightCard()}`;
-  if (pt === "cardio") return `<h1>Progress</h1>${seg}${runsProgress() || `<div class="card empty"><p>No runs, swims or games yet. Add one from a Garmin file, Apple Health or by hand, and your weekly distance and heart-rate zones show up here.</p><button class="small-btn primary" data-run-add>Add a run</button></div>`}`;
-  return `<h1>Progress</h1>${seg}${wodHistory()}<div class="chips">${chips}</div>${stats}
+  if (pt === "body") return `<h1>Progress</h1>${progressHero()}${seg}${bodyMap()}${calendarCard()}${yearGrid()}${bodyWeightCard()}`;
+  if (pt === "cardio") return `<h1>Progress</h1>${progressHero()}${seg}${runsProgress() || `<div class="card empty"><p>No runs, swims or games yet. Add one from a Garmin file, Apple Health or by hand, and your weekly distance and heart-rate zones show up here.</p><button class="small-btn primary" data-run-add>Add a run</button></div>`}`;
+  return `<h1>Progress</h1>${progressHero()}${seg}${wodHistory()}<div class="chips">${chips}</div>${stats}
     <h3>${bestTitle}</h3><div class="card">${lineChart(pts, { label: "best set" })}</div>
     ${e1Chart}
     <h3>Total reps per week</h3><div class="card">${barChart(weeks)}</div>
@@ -2525,7 +2559,7 @@ function moreView() {
     <h3>Goals</h3><div class="card">${goals}</div>
     <h3>Settings</h3>
     ${fold("training", "Training", "Groove sets, rest timer, rep ranges, heart rate", training)}
-    <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "gotham") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
+    <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "void") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
       <div class="inrow"><label>Train screen (with the Living Core)</label><div class="seg mini"><button data-ui-set="bare" class="${st.ui !== "full" ? "on" : ""}">Just the Core</button><button data-ui-set="full" class="${st.ui === "full" ? "on" : ""}">Everything</button></div></div>
       <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Ambient sound on the Core (a drone, your heartbeat, notes that brighten as you recover)</label><div class="seg mini"><button data-ambient-set="1" class="${st.ambient ? "on" : ""}">On</button><button data-ambient-set="0" class="${!st.ambient ? "on" : ""}">Off</button></div></div>
@@ -2596,6 +2630,7 @@ document.addEventListener("click", e => {
   if (d.corePick) { startDive(d.corePick); return; }
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
   if (d.act === "sky-open") { openSkyView(); return; }
+  if (d.act === "ph-sky") { tab = "home"; render(); window.scrollTo(0, 0); setTimeout(openSkyView, 350); return; }
   if (d.act === "bare-more") { bareOpen = true; syncCore(); haptic(); return; }
   if (d.act === "bare-less") { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }
   if (d.act === "replay" || d.act === "replay-again") { startReplay(); return; }
