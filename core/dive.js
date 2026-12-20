@@ -33,7 +33,7 @@ void main() {
 }`;
 const FS = `
 varying vec3 vCol; varying float vA;
-void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, 0., d); a *= a; gl_FragColor = vec4(vCol * a * vA, 1.); }`;
+void main() { float d = length(gl_PointCoord - .5); float a = (1. - smoothstep(0., .5, d)); a *= a; gl_FragColor = vec4(vCol * a * vA, 1.); }`;
 
 const WALL_VS = `
 uniform float uTime, uPx, uCamZ, uFade; attribute float aSeed; varying float vA;
@@ -47,7 +47,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const WALL_FS = `uniform vec3 uCol; varying float vA;
-void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, 0., d); gl_FragColor = vec4(uCol * a * a * vA, 1.); }`;
+void main() { float d = length(gl_PointCoord - .5); float a = (1. - smoothstep(0., .5, d)); gl_FragColor = vec4(uCol * a * a * vA, 1.); }`;
 
 // rings: [{ z, r, bright, pr, kind }]; pal: CoreModel.palette colours
 export function buildTunnel(T, rings, pal, px) {

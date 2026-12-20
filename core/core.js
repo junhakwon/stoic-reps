@@ -35,7 +35,7 @@ function buildFigure(total) {
   // share the particles by each part's volume (muscles a bit denser than the rest)
   const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : 3.14 * ((p.r1 + p.r2) / 2) ** 2 * Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]));
   const wt = PARTS.map((p, i) => Math.pow(vol[i], .72) * (p.w || 1.25)), sum = wt.reduce((a, b) => a + b, 0);
-  const pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], anchors = REG.map(() => []);
+  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = []; const anchors = REG.map(() => []);
   // how crowded each part is (particles per volume, relative to the median): crowded parts get dimmer points so heat,
   // not part size, decides how bright a region looks
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
@@ -60,6 +60,12 @@ function buildFigure(total) {
       tier.push(Math.random()); seed.push(Math.random()); breath.push(p.br || 0); dens.push(Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))));
     }
   });
+  // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
+  // cut whole body parts (the legs come last) instead of thinning the whole figure evenly
+  const pn = pos.length / 3, ord = [...Array(pn).keys()];
+  for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
+  const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
+  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens] = [reg, tier, seed, breath, dens].map(a => mix(a, 1));
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -87,7 +93,7 @@ void main() {
   p += aDir * aBreath * br * .018 * uBreathAmt;                       // breathing: the torso swells and settles
   p += aDir * .006 * sin(uTime * (1. + aSeed) + aSeed * 40.);          // a faint living shimmer
   float d = distance(p, uHeart);
-  float wave = exp(-pow((d - uBeat * .9) * 7., 2.)) * uBeatStr * (1. - uBeat);   // the pulse travels out from the heart
+  float wx = (d - uBeat * .9) * 7.; float wave = exp(-wx * wx) * uBeatStr * (1. - uBeat);   // the pulse travels out from the heart
   p += aDir * wave * .012;
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   float sel = r == int(uSel + .5) ? uSelAmt : 0.;
@@ -113,7 +119,7 @@ const FIG_FS = `
 varying vec3 vCol; varying float vA;
 void main() {
   float d = length(gl_PointCoord - .5);
-  float a = smoothstep(.5, .0, d); a *= a;
+  float a = (1. - smoothstep(0., .5, d)); a *= a;
   gl_FragColor = vec4(vCol * a * vA, 1.);
 }`;
 
@@ -132,7 +138,7 @@ void main() {
   float ad = distance(px, uCenter) / uRes.y;
   c += uAura * uAuraAmt * .55 * exp(-ad * ad * 12.);                                   // the glow around the figure
   float hd = distance(px, uHeartPx) / uRes.y;
-  float ring = exp(-pow((hd - uBeat * .32) * 38., 2.)) * (1. - uBeat) * uBeatStr; // the heartbeat ripple
+  float rx = (hd - uBeat * .32) * 38.; float ring = exp(-rx * rx) * (1. - uBeat) * uBeatStr; // the heartbeat ripple
   c += uRing * ring * .35;
   c *= 1. - .45 * smoothstep(.35, 1.2, length(vUv - .5) * 1.6);               // vignette
   gl_FragColor = vec4(c, 1.);
@@ -173,10 +179,10 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const CINE_FS = `uniform vec3 uEmber, uHot; varying float vA;
-void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, 0., d); gl_FragColor = vec4(mix(uEmber, uHot, a) * a * a * vA, 1.); }`;
+void main() { float d = length(gl_PointCoord - .5); float a = (1. - smoothstep(0., .5, d)); gl_FragColor = vec4(mix(uEmber, uHot, a) * a * a * vA, 1.); }`;
 const DUST_FS = `
 uniform vec3 uStar, uEmber; varying float vA; varying float vK;
-void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .0, d); a *= a;
+void main() { float d = length(gl_PointCoord - .5); float a = (1. - smoothstep(0., .5, d)); a *= a;
   gl_FragColor = vec4(mix(uStar, uEmber, vK) * a * vA, 1.); }`;
 
 function buildDust(n, ring) {
@@ -266,7 +272,8 @@ export function select(m) { sel = REG.indexOf(m); }
 export function show() { visible = true; R.domElement.style.display = ""; size(); start(); }
 export function hide() { visible = false; R.domElement.style.display = "none"; stop(); }
 export function reset() { view.rot = .35; view.vrot = 0; view.tilt = .06; view.distTo = 5; sel = -1; }
-export function quality() { return Q.level; }
+export function quality(l) { if (l !== undefined) { Q.level = l; applyQ(); } return Q.level; }
+export function drawnRegions() { const a = fig.geometry.getAttribute("aReg").array, n = fig.geometry.drawRange.count, c = Array(9).fill(0); for (let i = 0; i < Math.min(n, a.length); i++) c[a[i]]++; return c; }
 export function diving() { return mode !== "core"; }
 
 // while logging: turn the figure to show these muscles and frame them at height y (px from the top); null to let go

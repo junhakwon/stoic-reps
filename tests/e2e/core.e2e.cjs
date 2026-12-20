@@ -23,6 +23,8 @@ const seed = () => {
   const c = await p.evaluate(() => { const d = coreData(); return { ready: d.ready, chest: d.m.chest.state, core: d.m.core.state, devChest: d.m.chest.dev.score, devCore: d.m.core.dev.score }; });
   ok("trained-today chest is hot, untrained core is dormant", c.chest === "hot" && c.core === "dormant", JSON.stringify(c));
   ok("12 weeks of chest work shows as development", c.devChest > .7 && c.devCore === 0);
+  const lite = await p.evaluate(() => { const q = coreMod.quality(); coreMod.quality(3); const r = coreMod.drawnRegions(); coreMod.quality(q); return r; });
+  ok("lightest quality still draws every body part (legs too)", lite.every(n => n > 100), JSON.stringify(lite));
   ok("the stage describes the Core for screen readers", /ready/.test(await p.getAttribute("#core-stage", "aria-label")));
 
   await p.click(".core-lensbtn"); await p.waitForTimeout(500);

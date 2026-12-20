@@ -22,7 +22,7 @@ void main() {
 }`;
 const STAR_FS = `varying vec3 vCol; varying float vA;
 void main() { vec2 q = gl_PointCoord - .5; float d = length(q);
-  float core = smoothstep(.2, .02, d), halo = pow(smoothstep(.5, .0, d), 2.) * .55;
+  float core = (1. - smoothstep(.02, .2, d)), halo = (1. - smoothstep(0., .5, d)) * (1. - smoothstep(0., .5, d)) * .55;
   gl_FragColor = vec4((vCol * (core + halo) + vec3(core * .6)) * vA, 1.); }`;
 
 // supernovas: a pulsing halo with slowly turning rays
@@ -39,8 +39,8 @@ void main() {
 const NOVA_FS = `uniform vec3 uHot, uEmber; varying float vA; varying float vT;
 void main() { vec2 q = gl_PointCoord - .5; float d = length(q) * 2., a = atan(q.y, q.x);
   float rays = pow(abs(cos(a * 2. + vT)), 40.) + pow(abs(cos(a * 3. - vT * 1.3)), 60.) * .6;
-  float v = rays * smoothstep(1., .1, d) * .8 + smoothstep(.6, 0., d) * .55;
-  gl_FragColor = vec4(mix(uEmber, uHot, smoothstep(.6, 0., d)) * v * vA, 1.); }`;
+  float v = rays * (1. - smoothstep(.1, 1., d)) * .8 + (1. - smoothstep(0., .6, d)) * .55;
+  gl_FragColor = vec4(mix(uEmber, uHot, (1. - smoothstep(0., .6, d))) * v * vA, 1.); }`;
 
 const LINE_VS = `uniform float uFade, uReveal; attribute float aStrong, aWeek; varying float vA;
 void main() { vA = uFade * (aStrong > .5 ? .55 : .2) * smoothstep(aWeek - .5, aWeek + .5, uReveal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
@@ -50,7 +50,7 @@ const DUST_VS = `uniform float uTime, uPx, uFade; attribute float aSeed, aFar; v
 void main() { vFar = aFar; vA = uFade * (aFar > .5 ? .5 : .22) * (.6 + .4 * sin(uTime * (.4 + aSeed) + aSeed * 30.));
   vec4 mv = modelViewMatrix * vec4(position, 1.); gl_PointSize = uPx * (aFar > .5 ? 260. : 110.) * (.4 + aSeed) / -mv.z; gl_Position = projectionMatrix * mv; }`;
 const DUST_FS = `uniform vec3 uArm, uStar; varying float vA; varying float vFar;
-void main() { float d = length(gl_PointCoord - .5), a = smoothstep(.5, 0., d); gl_FragColor = vec4(mix(uArm, uStar, vFar) * a * a * vA, 1.); }`;
+void main() { float d = length(gl_PointCoord - .5), a = (1. - smoothstep(0., .5, d)); gl_FragColor = vec4(mix(uArm, uStar, vFar) * a * a * vA, 1.); }`;
 
 export function buildSky(T, stars, lines, pal, px) {
   const c = a => new T.Color(a[0], a[1], a[2]);
