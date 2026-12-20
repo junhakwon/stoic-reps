@@ -138,5 +138,39 @@
     });
   }
 
-  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette, prFlags, sessionsOf, rings };
+  // ---------- the Sky (phase 4): every workout is a star ----------
+  // items: [{ day: "YYYY-MM-DD", t, kind: "lift" | "cardio" | "wod", load, pr }]. Stars sit on a spiral galaxy: the newest
+  // week at the centre, each week further back one step further out along the arm; inside a week, the days of the week
+  // spread along the arm. Same data in, same sky out (positions are seeded by the day, not random).
+  const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; };
+  const KIND_OFF = { lift: 0, cardio: .07, wod: -.07 };
+  function skyLayout(items, now, opts = {}) {
+    const step = opts.step || .42, grow = opts.grow || .17;   // radians and radius per week
+    const today = new Date(now); today.setHours(12, 0, 0, 0);
+    return items.map(it => {
+      const [y, m, d] = it.day.split("-").map(Number), at = new Date(y, m - 1, d, 12);
+      const daysAgo = Math.max(0, Math.round((today - at) / DAY)), w = Math.floor(daysAgo / 7), dow = (at.getDay() + 6) % 7;   // Monday 0
+      const th = w * step + (3 - dow) * .055, r = 1.1 + w * grow + (KIND_OFF[it.kind] || 0) + (hash(it.day + it.kind) - .5) * .08;
+      return { x: Math.cos(th) * r, y: (hash(it.day) - .5) * .3, z: Math.sin(th) * r, week: w, dow, daysAgo,
+        size: Math.min(1.6, .55 + .25 * Math.sqrt(it.load || 1)) + (it.pr ? .6 : 0), kind: it.kind, pr: !!it.pr };
+    });
+  }
+  // constellation lines: within a week, from one training day to the next; a consistent week (3+ training days) is a
+  // strong constellation, and two consistent weeks in a row are joined. Returns [{ a, b (indexes into stars), strong }].
+  function constellations(stars) {
+    const byWeek = new Map(), lines = [];
+    stars.forEach((s, i) => { if (!byWeek.has(s.week)) byWeek.set(s.week, []); byWeek.get(s.week).push(i); });
+    const strong = new Set(), firstOf = new Map(), lastOf = new Map();
+    for (const [w, idx] of byWeek) {
+      const days = new Map(); for (const i of idx) { const k = stars[i].daysAgo; if (!days.has(k) || stars[i].pr) days.set(k, i); }   // one star per day carries the line
+      const order = [...days.entries()].sort((a, b) => b[0] - a[0]).map(e => e[1]);   // oldest day first
+      if (order.length >= 3) strong.add(w);
+      for (let k = 1; k < order.length; k++) lines.push({ a: order[k - 1], b: order[k], strong: order.length >= 3 });
+      firstOf.set(w, order[0]); lastOf.set(w, order[order.length - 1]);
+    }
+    for (const w of strong) if (strong.has(w + 1)) lines.push({ a: lastOf.get(w + 1), b: firstOf.get(w), strong: true, bridge: true });   // the older week's last day to this week's first
+    return { lines, strongWeeks: strong.size, weeks: byWeek.size };
+  }
+
+  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette, prFlags, sessionsOf, rings, skyLayout, constellations };
 })(typeof window !== "undefined" ? window : globalThis);

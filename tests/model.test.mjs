@@ -122,3 +122,34 @@ test("rings: further back in time is deeper; more volume is wider; intensity is 
   assert.equal(r[0].pr, true); assert.equal(r[1].kind, "run");
   assert.ok(Math.abs(r[1].z + 10 * .55) < 1e-9);
 });
+
+// ---------- phase 4: the Sky ----------
+const dk = d => { const x = new Date(NOW - d * DAY); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const item = (d, kind = "lift", pr = false) => ({ day: dk(d), t: NOW - d * DAY, kind, load: 3, pr });
+
+test("skyLayout: newest weeks at the centre, older ones further out; the same data gives the same sky", () => {
+  const s = M.skyLayout([item(0), item(30), item(200)], NOW);
+  const r = x => Math.hypot(x.x, x.z);
+  assert.ok(r(s[0]) < r(s[1]) && r(s[1]) < r(s[2]));
+  assert.equal(s[1].week, Math.floor(30 / 7));
+  assert.deepEqual(JSON.stringify(M.skyLayout([item(30)], NOW)[0]), JSON.stringify(s[1]));
+});
+
+test("skyLayout: records are bigger stars; kinds sit side by side on the same day", () => {
+  const [a, b, c] = M.skyLayout([item(3, "lift", true), item(3, "lift"), item(3, "cardio")], NOW);
+  assert.ok(a.size > b.size); assert.equal(a.pr, true);
+  assert.ok(Math.abs(Math.hypot(b.x, b.z) - Math.hypot(c.x, c.z)) > .01);
+});
+
+test("constellations: training days in a week are linked; 3+ days make a strong week; strong weeks in a row join", () => {
+  // this week: 3 training days (strong); last week: 3 (strong); three weeks ago: 2 (weak)
+  const base = Math.floor((new Date(NOW).getDay() + 6) % 7);   // days since Monday
+  const days = [0, 1, 2].map(k => base - k).filter(d => d >= 0);
+  const items = [...[0, 1, 2].map(k => item(base + 1 + k)), ...[0, 1, 2].map(k => item(base + 8 + k)), item(base + 15), item(base + 16)];
+  const stars = M.skyLayout(items, NOW), c = M.constellations(stars);
+  assert.equal(c.strongWeeks, 2);
+  assert.equal(c.lines.filter(l => !l.bridge && l.strong).length, 4);   // 2 links in each strong week
+  assert.equal(c.lines.filter(l => !l.strong).length, 1);               // the weak week's single link
+  assert.equal(c.lines.filter(l => l.bridge).length, 1);                // the two strong weeks joined
+  void days;
+});

@@ -22,9 +22,12 @@ muscles glow by recent load, grow denser with 12 weeks of development, the strea
 exact numbers to each muscle. Tap a muscle to fly into its time tunnel (core/dive.js): every session that worked it is a ring
 (size = volume, brightness = intensity, records blaze); drag up to go back in time, tap a ring for its numbers. Logging a set is a charge: hold Log set until it's full and release, and its energy flies into
 those muscles on the Core (a tap logs with Reduce Motion, a keyboard or a screen reader, or via the link under the button);
-reps and kg are drag dials with a detent per unit. Finishing a workout round plays the finish on the Core. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
+reps and kg are drag dials with a detent per unit. Finishing a workout round plays the finish on the Core. Pull down on the Core (or tap ✦ Sky) to look up into your sky
+(core/sky.js): every training day of the year is a star on a spiral (strength, cardio, WOD by colour; records are novas), and
+lines join each week's days, brighter for weeks of 3+. Weeks / Year zoom, tap a star for that day. Progress → Body has the
+flat "Your year" grid. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
 ## Tests
-- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette). No dependencies.
+- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations). No dependencies.
 - `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium).

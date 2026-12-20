@@ -787,6 +787,8 @@ function coreHomeView() {
         <div class="core-hud${lens ? " lensed" : ""}" aria-hidden="true"><div class="ch-ready"><b>${c.ready}</b><span>% ready</span></div><p class="ch-msg">${readyMsg(st)}</p>
           <div class="ch-heart${c.heart.alive ? "" : " weak"}" style="--bpm:${(60 / c.heart.bpm).toFixed(2)}s"><i></i><span>${c.heart.bpm} bpm · ${c.streak ? `${c.streak}-day streak · ${c.rank}` : "no streak yet"}</span></div></div>
         <button class="core-lensbtn${lens ? " on" : ""}" data-act="core-lens" aria-pressed="${lens}">◎ Lens</button>
+        <button class="core-skybtn" data-act="sky-open" aria-label="Your sky: every workout as a star">✦ Sky</button>
+        <div class="core-pull" aria-hidden="true">✦ Let go to look up at your sky</div>
         <div id="core-lens" class="core-lens${lens ? "" : " off"}"></div>
         ${corePick ? corePickCard(corePick) : lens ? "" : `<p class="core-hint" aria-hidden="true">Drag to turn · pinch · tap a muscle</p>`}
         <div class="core-sr"><span class="sr">Muscles:</span>${Object.keys(MUSCLES).map(m => `<button data-core-pick="${m}">${MUSCLES[m].name}, ${c.m[m].rec}%</button>`).join("")}</div>
@@ -864,6 +866,84 @@ function historyList(m) {
     ${h.sessions.length ? `<ol class="hlist">${h.sessions.map(x => `<li${x.pr ? ' class="pr"' : ""}><b>${x.pr ? "★ " : ""}${esc(shortDay(x.day))}</b><span>${sessionLines(x).map(l => esc(l.t)).join("<br>")}</span></li>`).join("")}</ol>`
       : `<p>Nothing logged for it in the last year yet.</p>`}`;
   $("#modal").hidden = false;
+}
+
+// ---------- the Sky (phase 4): every workout of the last year as a star; the same as a flat "Your year" grid ----------
+const SKY_KIND = { lift: "Strength", cardio: "Cardio", wod: "WOD" };
+function skyData() {
+  return memo("sky", () => {
+    const from = Date.now() - 364 * 864e5, prs = CoreModel.prFlags(S.sets, { baseline: S.settings.baseline, quickVar: QUICK_VAR, isHold }), by = new Map();
+    const add = (t, kind, load, pr, e) => { const day = dayKey(t), k = day + "|" + kind; let it = by.get(k);
+      if (!it) by.set(k, it = { day, t, kind, load: 0, pr: false, items: [] }); it.t = Math.min(it.t, t); it.load += load; it.pr = it.pr || pr; it.items.push(e); };
+    S.sets.forEach((x, i) => { if (x.t >= from) add(x.t, "lift", setLoad(x), prs[i], { kind: "set", x, pr: prs[i] }); });
+    for (const r of S.runs) if (r.t >= from) add(r.t, "cardio", runLoad(r), false, { kind: r.sport || "run", x: r });
+    for (const w of S.wods) if (w.t >= from) add(w.t, "wod", Object.values(w.load || {}).reduce((a, b) => Math.max(a, b), 1), false, { kind: "wod", x: w });
+    const items = [...by.values()].sort((a, b) => b.t - a.t), stars = CoreModel.skyLayout(items, Date.now()), cons = CoreModel.constellations(stars);
+    const labels = {}, seenMonth = new Set();
+    const recent = Date.now() - 10 * 864e5;   // up close, the last ten days get weekday names; further out, one label per month
+    for (let i = items.length - 1; i >= 0; i--) { const dt = keyToDate(items[i].day), m = items[i].day.slice(0, 7);
+      if (+dt >= recent) labels[i] = i === 0 ? "Latest" : dt.toLocaleDateString([], { weekday: "short" });
+      else if (!seenMonth.has(m)) { seenMonth.add(m); labels[i] = dt.toLocaleDateString([], { month: "short" }); } }
+    items.forEach((it, i) => { if (it.pr) labels[i] = "★ " + shortDay(it.day); });
+    const days = new Set(items.map(i => i.day)).size;
+    return { items, stars, cons, labels, days, records: items.filter(i => i.pr).length };
+  });
+}
+function skyCard(i) {
+  const it = skyData().items[i]; if (!it) return "";
+  const back = Math.round((keyToDate(dayKey()) - keyToDate(it.day)) / 864e5);
+  return `<div class="dv-card" role="dialog" aria-label="${esc(shortDay(it.day))}"><div class="cp-head"><b>${esc(shortDay(it.day))}</b><span class="muted">${SKY_KIND[it.kind]} · ${back === 0 ? "today" : back === 1 ? "yesterday" : back + " days ago"}</span>
+      ${it.pr ? '<span class="cp-state s-hot">record</span>' : ""}<button class="xbtn" data-act="sky-unstar" aria-label="Close">×</button></div>
+    <ul class="dv-lines">${sessionLines(it).map(l => `<li class="${l.pr ? "pr" : ""}">${l.pr ? "★ " : ""}${esc(l.t)}</li>`).join("")}</ul>
+    ${back <= 30 ? `<button class="small-btn primary" data-act="dive-openday" data-day-key="${it.day}">Open this day ›</button>` : ""}</div>`;
+}
+function openSkyView() {
+  if (!coreMod || !coreOn() || coreMod.diving()) return;
+  const d = skyData(), ui = $("#sky-ui");
+  if (!d.items.length) { toast("Your sky fills with a star for every workout. Log one to light the first."); return; }
+  document.documentElement.classList.add("skying"); ui.hidden = false; haptic();
+  ui.innerHTML = `<div class="dv-top"><button class="dv-back" data-act="sky-exit" aria-label="Back to the Core">‹ Core</button>
+      <div class="dv-title"><b>Your sky</b><span>${d.items.length} workouts on ${d.days} days · ${d.records} record${d.records === 1 ? "" : "s"} · ${d.cons.strongWeeks} strong week${d.cons.strongWeeks === 1 ? "" : "s"}</span></div></div>
+    <div id="sky-labels" class="dv-labels"></div>
+    <div id="sky-card"></div>
+    <div class="sky-bottom"><div class="sky-legend"><span><i class="lg-lift"></i>Strength</span><span><i class="lg-cardio"></i>Cardio</span><span><i class="lg-wod"></i>WOD</span><span><i class="lg-pr"></i>Record</span></div>
+      <div class="seg sky-zoom"><button data-sky-zoom="weeks" class="on">Weeks</button><button data-sky-zoom="year">Year</button></div>
+      <p>Drag to turn · pinch to see the year · tap a star · lines join a week's training days; bright ones are weeks of 3+ days</p></div>`;
+  coreMod.openSky(d.stars, d.cons.lines, { el: ui, labelsEl: $("#sky-labels"), labels: S.settings.lens ? d.labels : Object.fromEntries(Object.entries(d.labels).filter(([, t]) => !t.startsWith("★"))),
+    onStar: i => { $("#sky-card").innerHTML = i >= 0 ? skyCard(i) : ""; if (i >= 0) haptic(); },
+    onExit: () => { document.documentElement.classList.remove("skying"); ui.hidden = true; ui.innerHTML = ""; render(); } });
+}
+// pull down on the Core (at the top of the page) to look up into the Sky
+let pull = null;
+document.addEventListener("touchstart", e => {
+  if (e.touches.length !== 1 || tab !== "home" || !coreMod || !coreOn() || coreMod.diving() || window.scrollY > 2) { pull = null; return; }
+  const st = $("#core-stage"); if (!st || !st.contains(e.target) || e.target.closest("button")) { pull = null; return; }
+  pull = { y: e.touches[0].clientY, x: e.touches[0].clientX, st };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  if (!pull) return; const dy = e.touches[0].clientY - pull.y, dx = e.touches[0].clientX - pull.x;
+  if (Math.abs(dx) > Math.abs(dy)) { pull.st.style.setProperty("--pull", 0); return; }
+  const k = Math.max(0, Math.min(1, dy / 110)); pull.st.style.setProperty("--pull", k.toFixed(2)); pull.k = k;
+  if (k >= 1 && !pull.armed) { pull.armed = true; haptic(); }
+}, { passive: true });
+document.addEventListener("touchend", () => {
+  if (!pull) return; const p = pull; pull = null; p.st.style.setProperty("--pull", 0);
+  if (p.armed) openSkyView();
+}, { passive: true });
+// the flat version: a year of training as a grid, a column per week (oldest on the left), a row per weekday
+function yearGrid() {
+  const d = skyData(), byDay = new Map();
+  for (const it of d.items) { const x = byDay.get(it.day) || { kinds: new Set(), pr: false }; x.kinds.add(it.kind); x.pr = x.pr || it.pr; byDay.set(it.day, x); }
+  const today = dayKey(), start = addDays(weekStart(today), -52 * 7), cells = [], months = [];
+  for (let w = 0; w < 53; w++) for (let dd = 0; dd < 7; dd++) {
+    const k = addDays(start, w * 7 + dd), x = byDay.get(k), kinds = x ? [...x.kinds] : [];
+    if (dd === 0 && keyToDate(k).getDate() <= 7) months.push(`<span style="grid-column:${w + 1}">${keyToDate(k).toLocaleDateString([], { month: "narrow" })}</span>`);
+    const cls = k > today ? "fut" : !kinds.length ? "" : kinds.length > 1 ? "mix" : kinds[0];
+    cells.push(`<i class="yg ${cls}${x && x.pr ? " pr" : ""}" style="grid-column:${w + 1};grid-row:${dd + 2}" title="${k}${kinds.length ? ": " + kinds.map(z => SKY_KIND[z]).join(", ") : ""}${x && x.pr ? ", record" : ""}"></i>`);
+  }
+  return `<h3>Your year</h3><div class="card"><p class="muted cnote" style="margin:0 0 8px">${d.items.length} workouts on ${d.days} days · ${d.records} records · ${d.cons.strongWeeks} weeks of 3+ days</p>
+    <div class="ygrid" role="img" aria-label="A year of training: ${d.days} training days, ${d.records} records, ${d.cons.strongWeeks} weeks with 3 or more training days">${months.join("")}${cells.join("")}</div>
+    <div class="cleg"><span><i class="yg lift"></i>Strength</span><span><i class="yg cardio"></i>Cardio</span><span><i class="yg wod"></i>WOD</span><span><i class="yg mix"></i>Mixed</span><span><i class="yg pr"></i>Record</span></div></div>`;
 }
 
 // after each render: hand the Core its stage and fresh data, or put it away
@@ -2236,7 +2316,7 @@ function progressView() {
   const pt = S.settings.progTab || "body";
   const seg = `<div class="seg ptabs" role="tablist">${[["body", "Body"], ["lifts", "Lifts"], ["cardio", "Cardio"]].map(([k, n]) =>
     `<button role="tab" aria-selected="${k === pt}" data-ptab="${k}" class="${k === pt ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  if (pt === "body") return `<h1>Progress</h1>${seg}${bodyMap()}${calendarCard()}${bodyWeightCard()}`;
+  if (pt === "body") return `<h1>Progress</h1>${seg}${bodyMap()}${calendarCard()}${yearGrid()}${bodyWeightCard()}`;
   if (pt === "cardio") return `<h1>Progress</h1>${seg}${runsProgress() || `<div class="card empty"><p>No runs, swims or games yet. Add one from a Garmin file, Apple Health or by hand, and your weekly distance and heart-rate zones show up here.</p><button class="small-btn primary" data-run-add>Add a run</button></div>`}`;
   return `<h1>Progress</h1>${seg}${wodHistory()}<div class="chips">${chips}</div>${stats}
     <h3>${bestTitle}</h3><div class="card">${lineChart(pts, { label: "best set" })}</div>
@@ -2378,11 +2458,16 @@ document.addEventListener("click", e => {
   if (d.act === "core-unpick") { corePick = null; render(); return; }
   if (d.corePick) { startDive(d.corePick); return; }
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
+  if (d.act === "sky-open") { openSkyView(); return; }
+  if (d.act === "sky-exit") { if (coreMod) coreMod.closeSky(); return; }
+  if (d.act === "sky-unstar") { if (coreMod) coreMod.skySelect(-1); $("#sky-card").innerHTML = ""; return; }
+  if (d.skyZoom) { if (coreMod) coreMod.skyZoom(d.skyZoom); document.querySelectorAll("[data-sky-zoom]").forEach(x => x.classList.toggle("on", x === b)); return; }
+  if (d.skyStar !== undefined) { if (coreMod) coreMod.skySelect(+d.skyStar); $("#sky-card").innerHTML = skyCard(+d.skyStar); haptic(); return; }
   if (d.act === "dive-older" || d.act === "dive-newer") { if (coreMod) coreMod.jump(d.act === "dive-older" ? 1 : -1); return; }
   if (d.diveRing !== undefined) { if (coreMod) coreMod.selectRing(+d.diveRing); const h = diveM && muscleHistory(diveM); if (h) { diveRing = +d.diveRing; $("#dive-card").innerHTML = sessionCard(h.sessions[diveRing], diveRing); } return; }
   if (d.act === "dive-unring") { if (coreMod) coreMod.selectRing(-1); $("#dive-card").innerHTML = ""; return; }
   if (d.act === "dive-list") { if (diveM) historyList(diveM); return; }
-  if (d.act === "dive-openday") { const k = d.dayKey; if (coreMod) coreMod.exitDive(); logDay = k === dayKey() ? null : k; tab = "home"; return; }
+  if (d.act === "dive-openday") { const k = d.dayKey; if (coreMod) { if (coreMod.inSky()) coreMod.closeSky(); else coreMod.exitDive(); } logDay = k === dayKey() ? null : k; tab = "home"; return; }
   if (d.ctab !== undefined) { S.settings.cardioAt = +d.ctab; save(); render(); return; }
   if (d.hnav !== undefined) { const c = $("#hcar"); if (c) c.scrollTo({ left: Math.max(0, (Math.round(c.scrollLeft / c.clientWidth) + +d.hnav)) * c.clientWidth, behavior: "smooth" }); return; }
   if (d.panel) { const was = seqIndex(); setPanel(d.panel); save(); render(); panelIn(seqIndex() >= was ? 1 : -1); return; }

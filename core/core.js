@@ -4,6 +4,7 @@
 // The app (app.js) loads this module only when WebGL works and Reduce Motion is off, and feeds it data with update().
 import * as T from "../vendor/three-core.min.js";
 import { buildTunnel } from "./dive.js";
+import { buildSky } from "./sky.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
 const NEUTRAL = 8;
@@ -315,6 +316,21 @@ export function jump(dir) {   // to the next older (+1) or newer (-1) ring than 
 }
 export function selectRing(i) { dv.sel = i; }
 
+// ---------- the Sky (phase 4): look up from the Core into a galaxy of every workout ----------
+// opts: { el (overlay taking gestures), labelsEl, labels: { starIndex: text }, onStar(i), onExit() }
+const sk = { obj: null, fade: 0, reveal: -1, yaw: .6, pitch: .95, dist: 7, distTo: 7, vyaw: 0, sel: -1, el: null, labEl: null, labels: {}, onStar: () => {}, onExit: () => {}, hold: false, t0: 0 };
+export function openSky(stars, lines, opts) {
+  if (mode !== "core") return;
+  if (sk.obj) { scene.remove(sk.obj.group); sk.obj.dispose(); }
+  sk.obj = buildSky(T, stars, lines, state.pal, Q.px); sk.obj.group.visible = false; scene.add(sk.obj.group);
+  Object.assign(sk, { el: opts.el, labEl: opts.labelsEl, labels: opts.labels || {}, onStar: opts.onStar || sk.onStar, onExit: opts.onExit || sk.onExit, sel: -1, fade: 0, reveal: -1, yaw: .6, pitch: .95, dist: 16, distTo: 7, vyaw: 0 });
+  fly = { start: performance.now(), dur: 1000 }; mode = "toSky"; start();
+}
+export function closeSky() { if (mode !== "sky") return; fly = { start: performance.now(), dur: 900 }; mode = "fromSky"; }
+export function inSky() { return mode === "sky" || mode === "toSky"; }
+export function skyZoom(level) { sk.distTo = level === "year" ? 30 : 7; if (level === "year") sk.pitch = 1.25; }
+export function skySelect(i) { sk.sel = i; }
+
 function start() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
 function stop() { running = false; cancelAnimationFrame(raf); }
 function size() {
@@ -330,6 +346,7 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   governor(dt * 1000);
+  if (mode === "toSky" || mode === "sky" || mode === "fromSky") return skyFrame(now, dt);
   if (mode !== "core") return diveFrame(now, dt);
   const rect = stage && stage.isConnected ? stage.getBoundingClientRect() : null;
   if (!focus && cineT < 0 && (!rect || rect.bottom < 0)) return;   // the Core is scrolled away: draw nothing (saves battery)
@@ -401,6 +418,55 @@ function diveFrame(now, dt) {
   }
   R.render(scene, cam);
 }
+function skyCam() {
+  const cp = Math.cos(sk.pitch);
+  cam.clearViewOffset(); cam.position.set(Math.sin(sk.yaw) * cp * sk.dist, Math.sin(sk.pitch) * sk.dist, Math.cos(sk.yaw) * cp * sk.dist);
+  cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+}
+function skyFrame(now, dt) {
+  const t = (now - t0) / 1000, k = fly ? (now - fly.start) / fly.dur : 1;
+  figMat.uniforms.uTime.value = t; dustMat.uniforms.uTime.value = t; bgMat.uniforms.uTime.value = t; bgMat.uniforms.uBeatStr.value = 0;
+  if (mode === "toSky" && k < .45) {   // looking up: the figure sinks out of view and fades
+    const e = ease(k / .45); group.visible = true; group.position.y = -e * 2.4; figFade(1 - e); bgMat.uniforms.uAuraAmt.value *= .95;
+    R.render(scene, cam); return;
+  }
+  if (mode === "toSky") { group.visible = false; sk.obj.group.visible = true; sk.fade = Math.min(1, (k - .45) / .55); if (k >= 1) { mode = "sky"; sk.t0 = now; } }
+  if (mode === "fromSky") {
+    if (k < .5) { sk.fade = 1 - k / .5; sk.distTo = 18; }
+    else { sk.obj.group.visible = false; group.visible = true; const e = ease((k - .5) / .5); group.position.y = -(1 - e) * 2.4; figFade(e);
+      if (sk.labEl) sk.labEl.innerHTML = "";
+      if (k >= 1) { mode = "core"; group.position.y = 0; figFade(1); view.idleAt = now; scene.remove(sk.obj.group); sk.obj.dispose(); sk.obj = null; update(state); sk.onExit(); }
+      cam.position.set(0, 0, view.dist); cam.lookAt(0, 0, 0); cam.setViewOffset(innerWidth, innerHeight, 0, focusOff, innerWidth, innerHeight); cam.updateProjectionMatrix();
+      R.render(scene, cam); return; }
+  }
+  // the constellations draw themselves outward from the newest week, about 22 weeks a second
+  if (mode === "sky") sk.reveal = Math.min(sk.obj.maxWeek + 1, -1 + (now - sk.t0) / 1000 * 22);
+  if (!sk.hold) { sk.yaw += sk.vyaw * dt; sk.vyaw *= Math.pow(.08, dt); sk.yaw += .02 * dt; }
+  sk.dist += (sk.distTo - sk.dist) * Math.min(1, dt * 4);
+  skyCam(); sk.obj.update(t, sk.fade, sk.reveal, sk.sel); sk.obj.setPx(Q.px);
+  R.render(scene, cam);
+  if (mode === "sky") drawSkyLabels();
+}
+function drawSkyLabels() {
+  if (!sk.labEl) return;
+  const keys = Object.keys(sk.labels);
+  if (sk.labEl.childElementCount !== keys.length) sk.labEl.innerHTML = keys.map(i => `<button class="sky-tag" data-sky-star="${i}">${sk.labels[i]}</button>`).join("");
+  const tags = sk.labEl.children, placed = [];
+  keys.forEach((i, n) => {
+    const s = sk.obj.stars[i], el = tags[n]; tmp.set(s.x, s.y, s.z).project(cam);
+    const x = (tmp.x * .5 + .5) * innerWidth, y = (-tmp.y * .5 + .5) * innerHeight, on = tmp.z < 1 && s.week <= sk.reveal && x > 20 && x < innerWidth - 20 && y > 110 && y < innerHeight - 130;
+    const clash = placed.some(p => Math.abs(p.x - x) < 90 && Math.abs(p.y - y) < 26);   // no two tags on top of each other
+    const show = on && !clash; if (show) placed.push({ x, y });
+    el.style.visibility = show ? "visible" : "hidden"; el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 14).toFixed(1)}px) translate(-50%, -100%)`;
+  });
+}
+function pickStar(x, y) {
+  let best = null;
+  sk.obj.stars.forEach((s, i) => { if (s.week > sk.reveal) return; tmp.set(s.x, s.y, s.z).project(cam); if (tmp.z > 1) return;
+    const d = Math.hypot((tmp.x * .5 + .5) * innerWidth - x, (-tmp.y * .5 + .5) * innerHeight - y); if (d < 28 && (!best || d < best.d)) best = { i, d }; });
+  sk.sel = best ? best.i : -1; sk.onStar(sk.sel);
+}
+
 // labels on the next few rings ahead, and which ring is "now" (the first one in front of you)
 function ringScreen(g) {
   tmp.set(0, 0, g.z).project(cam); const cx = (tmp.x * .5 + .5) * innerWidth, cy = (-tmp.y * .5 + .5) * innerHeight;
@@ -443,6 +509,7 @@ function governor(ms) {
 }
 function applyQ() {
   Q.px = [Math.min(2, devicePixelRatio || 1), 1.5, 1.2, 1][Q.level];
+  if (sk.obj) sk.obj.setPx(Q.px);
   R.setPixelRatio(Q.px); size(); figMat.uniforms.uPx.value = Q.px; dustMat.uniforms.uPx.value = Q.px; cineMat.uniforms.uPx.value = Q.px;
   fig.geometry.setDrawRange(0, Math.round(figCount * [1, 1, .75, .55][Q.level]));
   glow.visible = Q.level < 3;   // the lightest setting drops the haze
@@ -476,12 +543,16 @@ function drawLens() {
 }
 
 // ---------- gestures: drag to turn (with inertia), pinch to zoom, tap a muscle, double-tap to reset ----------
+const SK = new Map(); let skPinch = 0, skDist0 = 0, skDown = 0, skMoved = 0, skLastX = 0, skLastT = 0;
 const DV = new Map(); let dvPinch = 0, dvDown = 0, dvMoved = 0, dvTap = 0, dvLastY = 0, dvLastT = 0;
 const P = new Map(); let pinch0 = 0, dist0 = 0, downAt = 0, moved = 0, lastTap = 0, lastX = 0, lastT = 0;
 function bindGestures() {
   const inStage = e => stage && stage.contains(e.target) && !e.target.closest("button, a, input");
   const inDive = e => mode === "dive" && diveEl && diveEl.contains(e.target) && !e.target.closest("button, a, input, .dv-card");
+  const inSkyEl = e => mode === "sky" && sk.el && sk.el.contains(e.target) && !e.target.closest("button, a, input, .dv-card");
   addEventListener("pointerdown", e => {
+    if (inSkyEl(e)) { SK.set(e.pointerId, { x: e.clientX, y: e.clientY }); sk.hold = true; sk.vyaw = 0; skDown = performance.now(); skMoved = 0; skLastX = e.clientX; skLastT = skDown;
+      if (SK.size === 2) { const [a, b] = [...SK.values()]; skPinch = Math.hypot(a.x - b.x, a.y - b.y); skDist0 = sk.distTo; } return; }
     if (inDive(e)) { DV.set(e.pointerId, { x: e.clientX, y: e.clientY }); dv.hold = true; dv.vz = 0; dv.goto = undefined; dvDown = performance.now(); dvMoved = 0; dvLastY = e.clientY; dvLastT = dvDown;
       if (DV.size === 2) { const [a, b] = [...DV.values()]; dvPinch = Math.hypot(a.x - b.x, a.y - b.y); } return; }
     if (!visible || !inStage(e)) return;
@@ -490,6 +561,14 @@ function bindGestures() {
     if (P.size === 2) { const [a, b] = [...P.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = view.distTo; }
   });
   addEventListener("pointermove", e => {
+    const sq = SK.get(e.pointerId);
+    if (sq) {
+      const dx = e.clientX - sq.x, dy = e.clientY - sq.y; skMoved += Math.abs(dx) + Math.abs(dy); sq.x = e.clientX; sq.y = e.clientY;
+      if (SK.size === 2) { const [a, b] = [...SK.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (skPinch) sk.distTo = Math.max(3, Math.min(38, skDist0 * skPinch / d)); return; }
+      sk.yaw -= dx * .006; sk.pitch = Math.max(.3, Math.min(1.45, sk.pitch + dy * .004));
+      const now = performance.now(); if (now > skLastT) { sk.vyaw = -(e.clientX - skLastX) * .006 / ((now - skLastT) / 1000); skLastX = e.clientX; skLastT = now; }
+      return;
+    }
     const q = DV.get(e.pointerId);
     if (q) {
       const dy = e.clientY - q.y; dvMoved += Math.abs(dy) + Math.abs(e.clientX - q.x); q.x = e.clientX; q.y = e.clientY;
@@ -506,6 +585,11 @@ function bindGestures() {
     view.idleAt = now;
   });
   const up = e => {
+    if (SK.has(e.pointerId)) {
+      SK.delete(e.pointerId); if (SK.size) return; sk.hold = false; if (performance.now() - skLastT > 80) sk.vyaw = 0;
+      if (skMoved < 10 && performance.now() - skDown < 350 && e.type === "pointerup") pickStar(e.clientX, e.clientY);
+      return;
+    }
     if (DV.has(e.pointerId)) {
       DV.delete(e.pointerId); if (DV.size) return; dv.hold = false;
       if (performance.now() - dvLastT > 80) dv.vz = 0;
@@ -526,7 +610,7 @@ function bindGestures() {
     }
   };
   addEventListener("pointerup", up); addEventListener("pointercancel", up);
-  addEventListener("wheel", e => { if (mode === "dive") { dv.goto = undefined; dv.camZ -= e.deltaY * -.004; } }, { passive: true });
+  addEventListener("wheel", e => { if (mode === "dive") { dv.goto = undefined; dv.camZ -= e.deltaY * -.004; } if (mode === "sky") sk.distTo = Math.max(3, Math.min(38, sk.distTo * (1 + e.deltaY * .001))); }, { passive: true });
 }
 function tap(x, y) {
   let best = null;
