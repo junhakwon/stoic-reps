@@ -172,5 +172,29 @@
     return { lines, strongWeeks: strong.size, weeks: byWeek.size };
   }
 
-  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette, prFlags, sessionsOf, rings, skyLayout, constellations };
+  // the weekly replay: the last 7 days (oldest first) with the load per muscle, compared with the 7 days before, and one
+  // insight to end on. events: [{ t, ms, load }]; dayOf(t) -> "YYYY-MM-DD"; records: records set this week (from prFlags)
+  function weekReplay(events, now, dayOf, records = 0) {
+    const DAY = 864e5, days = [], prevKeys = new Set();
+    for (let k = 6; k >= 0; k--) days.push({ day: dayOf(now - k * DAY), load: 0, ms: {} });
+    for (let k = 7; k < 14; k++) prevKeys.add(dayOf(now - k * DAY));
+    const idx = new Map(days.map((d, i) => [d.day, i])), per = {}, last = {};
+    let load = 0, prevLoad = 0; const prevDays = new Set();
+    for (const e of events) {
+      if (e.t > now) continue;
+      for (const m of e.ms) last[m] = Math.max(last[m] || 0, e.t);
+      const k = dayOf(e.t), i = idx.get(k);
+      if (i !== undefined) { const d = days[i]; for (const m of e.ms) { d.ms[m] = (d.ms[m] || 0) + e.load; per[m] = (per[m] || 0) + e.load; } d.load += e.load; load += e.load; }
+      else if (prevKeys.has(k)) { prevLoad += e.load; prevDays.add(k); }
+    }
+    const active = days.filter(d => d.load > 0).length;
+    let top = null; for (const m of MUSCLES) if (per[m] > 0 && (!top || per[m] > per[top])) top = m;
+    let idle = null, idleDays = 0;   // the trained muscle that's waited longest (only once it's been 5+ days)
+    for (const m of MUSCLES) if (last[m]) { const dd = Math.floor((now - last[m]) / DAY); if (dd >= 5 && dd > idleDays) { idle = m; idleDays = dd; } }
+    const change = prevLoad > 0 ? load / prevLoad - 1 : null;
+    const kind = !active ? "rest" : records > 0 ? "records" : change === null ? "first" : change >= .15 ? "up" : change <= -.15 ? "down" : "steady";
+    return { days, load, prevLoad, active, prevActive: prevDays.size, top, idle, idleDays, records, change, kind };
+  }
+
+  root.CoreModel = { MUSCLES, REC_TAU, REC_FULL, recovery, development, heat, heartbeat, beatAt, palette, prFlags, sessionsOf, rings, skyLayout, constellations, weekReplay };
 })(typeof window !== "undefined" ? window : globalThis);

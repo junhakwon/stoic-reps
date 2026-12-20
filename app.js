@@ -41,6 +41,7 @@ function defaults() {
       core: true,                                  // the 3D Living Core on Train (off = the flat Train screen)
       lens: false,                                 // the data lens: exact numbers pinned to the Core
       sound: false,                                // interaction sounds (charge, dial ticks, finish)
+      ambient: false,                              // the Core's generative soundscape
     },
     goals: [
       { id: 1, ex: "pushup", reps: 40, kg: 0, label: "40 push-ups unbroken" },
@@ -466,6 +467,119 @@ function runFinish() {
   setTimeout(() => { coreMod.finish(); sfx("finish"); haptic(); }, 300);
   setTimeout(() => { el.hidden = true; }, 3600);
 }
+// ---------- the weekly replay (phase 5): the last 7 days, day by day, flaring on the Core, ending on one insight ----------
+function weekData() {
+  return memo("week", () => {
+    const prs = CoreModel.prFlags(S.sets, { baseline: S.settings.baseline, quickVar: QUICK_VAR, isHold }), from = keyToDate(addDays(dayKey(), -6));
+    const records = S.sets.filter((x, i) => prs[i] && x.t >= +from).length;
+    return CoreModel.weekReplay(coreEvents(), Date.now(), dayKey, records);   // core/model.js (tested)
+  });
+}
+function weekInsight(w) {
+  const N = m => MUSCLES[m].name, pct = w.change === null ? 0 : Math.round(Math.abs(w.change) * 100);
+  const head = { rest: "A week of rest.", first: "Your first week on the Core.", records: `${w.records} new record${w.records === 1 ? "" : "s"} this week.`,
+    up: `${pct}% more work than last week.`, down: `${pct}% lighter than last week.`, steady: "Steady: about the same work as last week." }[w.kind];
+  const sub = [];
+  if (w.kind === "records" && w.change !== null && Math.abs(w.change) >= .15) sub.push(`${pct}% ${w.change > 0 ? "more" : "less"} work than last week`);
+  if (w.active) sub.push(`${w.active} training day${w.active === 1 ? "" : "s"}${w.prevActive ? ` (${w.prevActive} the week before)` : ""}`);
+  if (w.top) sub.push(`most work: ${N(w.top)}`);
+  const next = w.idle ? `${N(w.idle)} last trained ${w.idleDays} days ago. A good place to start next.`
+    : w.kind === "rest" ? "Your Core is rested and ready when you are." : w.kind === "down" ? "A lighter week lets you recover. Keep the streak going." : "Everything's had work this week. Keep it rolling.";
+  return { head, sub: sub.join(" · "), next };
+}
+function weekDayLines(day) { return skyData().items.filter(it => it.day === day).flatMap(sessionLines); }
+const weekEndHtml = w => { const x = weekInsight(w);
+  return `<p class="rp-kicker">This week</p><b>${esc(x.head)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ""}<p>${esc(x.next)}</p>`; };
+// without the Core (Reduce Motion, no 3D, or turned off): the same week as a list, with the insight on top
+function weekModal() {
+  const w = weekData();
+  $("#modal-body").innerHTML = `<div class="sheet-head"><h2>Your week</h2><button class="x" data-close-modal aria-label="Close">×</button></div>
+    <div class="rp-end flat">${weekEndHtml(w)}</div>
+    <ol class="hlist">${w.days.slice().reverse().map(d => { const l = d.load ? weekDayLines(d.day) : [];
+      return `<li${l.some(x => x.pr) ? ' class="pr"' : ""}><b>${esc(shortDay(d.day))}</b><span>${l.length ? l.map(x => esc((x.pr ? "★ " : "") + x.t)).join("<br>") : "Rest"}</span></li>`; }).join("")}</ol>`;
+  $("#modal").hidden = false;
+}
+let replay = null;
+function startReplay() {
+  if (!coreMod || !coreOn() || tab !== "home") return weekModal();
+  stopReplay(); unlockBeep();
+  const w = weekData(), el = $("#replay"), mx = Math.max(1e-6, ...w.days.map(d => d.load));
+  corePick = null; coreMod.select(null); window.scrollTo(0, 0);
+  document.documentElement.classList.add("replaying"); el.hidden = false;
+  el.innerHTML = `<div class="rp-bars">${w.days.map(() => "<i><b></b></i>").join("")}</div>
+    <div class="rp-cap" aria-live="polite"><b>Your week</b><span>${esc(shortDay(w.days[0].day))} to today</span></div>
+    <div class="rp-end" hidden></div>
+    <div class="rp-btns"><button class="small-btn" data-act="replay-skip">Skip ›</button></div>`;
+  replay = { w, timers: [] }; let at = 1000;
+  const durs = w.days.map(d => d.load ? 3000 : 1200), k = Math.min(1, 15500 / durs.reduce((a, b) => a + b, 0));   // 15-20 s in all, however busy the week
+  w.days.forEach((d, i) => { const dur = Math.round(durs[i] * k); replay.timers.push(setTimeout(() => replayDay(i, dur, mx), at)); at += dur; });
+  replay.timers.push(setTimeout(replayEnd, at));
+}
+function replayDay(i, dur, mx) {
+  if (!replay) return; const d = replay.w.days[i], el = $("#replay");
+  el.querySelectorAll(".rp-bars i").forEach((b, k) => { b.className = k < i ? "done" : k === i ? "now" : ""; b.style.setProperty("--dur", dur + "ms"); });
+  const ms = Object.keys(d.ms).sort((a, b) => d.ms[b] - d.ms[a]), lines = d.load ? weekDayLines(d.day).slice(0, 3) : [];
+  el.querySelector(".rp-cap").innerHTML = `<b>${esc(shortDay(d.day))}</b><span>${lines.length ? lines.map(x => esc((x.pr ? "★ " : "") + x.t)).join("<br>") : d.load ? "Trained" : "Rest"}</span>`;
+  el.querySelector(".rp-cap").classList.toggle("rp-rest", !d.load);
+  if (!coreMod) return;
+  if (ms.length) { coreMod.setFocus(ms.slice(0, 3), innerHeight * .5); coreMod.pulse(ms, .5 + d.load / mx); sfx(lines.some(x => x.pr) ? "finish" : "hit"); haptic(); }
+  else coreMod.setFocus(null);
+}
+function replayEnd(now) {
+  if (!replay) return; replay.timers.forEach(clearTimeout); replay.timers = [];
+  const el = $("#replay"); el.querySelectorAll(".rp-bars i").forEach(b => b.className = "done");
+  el.querySelector(".rp-cap").innerHTML = ""; el.querySelector(".rp-btns").innerHTML = "";
+  if (coreMod) { coreMod.setFocus(null); coreMod.finish(); } sfx("finish"); haptic();
+  replay.timers.push(setTimeout(() => { if (!replay) return; const e = el.querySelector(".rp-end"); e.innerHTML = weekEndHtml(replay.w); e.hidden = false;
+    el.querySelector(".rp-btns").innerHTML = `<button class="small-btn" data-act="replay-again">↻ Again</button><button class="small-btn primary" data-act="replay-close">Done</button>`; }, now ? 300 : 1500));
+}
+function stopReplay() {
+  if (replay) replay.timers.forEach(clearTimeout); replay = null;
+  const el = $("#replay"); if (el) { el.hidden = true; el.innerHTML = ""; }
+  document.documentElement.classList.remove("replaying"); if (coreMod) coreMod.setFocus(null);
+}
+// ---------- the Core's ambient soundscape (phase 5, off by default): a low drone that breathes, a soft thump on each
+// heartbeat, and now and then a note from a scale that brightens as you recover. Only on the Core, only while it's showing.
+let amb = null;
+function ambientSync() {
+  const want = !!S.settings.ambient && tab === "home" && coreOn() && !document.hidden;
+  if (want && !amb && beepCtx && beepCtx.state === "running") ambStart();
+  else if (!want && amb) ambStop();
+}
+function ambStart() {
+  try {
+    const A = beepCtx, now = A.currentTime, out = A.createGain(), lp = A.createBiquadFilter(), dl = A.createDelay(1), fb = A.createGain(), wet = A.createGain();
+    out.gain.setValueAtTime(0, now); out.gain.linearRampToValueAtTime(.55, now + 3); out.connect(A.destination);
+    lp.type = "lowpass"; lp.frequency.value = 380; lp.Q.value = 3; lp.connect(out);
+    dl.delayTime.value = .42; fb.gain.value = .38; wet.gain.value = .35; dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out);
+    const lfo = A.createOscillator(), lfoG = A.createGain(); lfo.frequency.value = .06; lfoG.gain.value = 220; lfo.connect(lfoG); lfoG.connect(lp.frequency); lfo.start();
+    const oscs = [55, 82.4, 110, 110.6].map((f, i) => { const o = A.createOscillator(), g = A.createGain(); o.type = i === 1 ? "triangle" : "sine"; o.frequency.value = f; g.gain.value = [.09, .05, .05, .04][i]; o.connect(g); g.connect(lp); o.start(); return o; });
+    amb = { out, lp, dl, oscs: [...oscs, lfo], next: 0 };
+    amb.timer = setInterval(ambNote, 500);
+  } catch (e) { amb = null; }
+}
+function ambStop() {
+  const a = amb; amb = null; if (!a) return; clearInterval(a.timer);
+  try { const now = beepCtx.currentTime; a.out.gain.cancelScheduledValues(now); a.out.gain.setValueAtTime(a.out.gain.value, now); a.out.gain.linearRampToValueAtTime(0, now + .8);
+    setTimeout(() => { a.oscs.forEach(o => { try { o.stop(); } catch (e) {} }); a.out.disconnect(); }, 900); } catch (e) {}
+}
+function ambNote() {
+  if (!amb || performance.now() < amb.next) return;
+  amb.next = performance.now() + 3000 + Math.random() * 6000;
+  const ready = coreData().ready, scale = ready >= 70 ? [0, 2, 4, 7, 9, 12, 14] : [0, 3, 5, 7, 10, 12, 15];   // major when you're fresh, minor when you're spent
+  const A = beepCtx, now = A.currentTime, o = A.createOscillator(), g = A.createGain();
+  o.frequency.value = 220 * Math.pow(2, scale[Math.floor(Math.random() * scale.length)] / 12) * (Math.random() < .3 ? 2 : 1);
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.035, now + .08); g.gain.exponentialRampToValueAtTime(.0005, now + 3.5);
+  o.connect(g); g.connect(amb.out); g.connect(amb.dl); o.start(now); o.stop(now + 3.6);
+}
+function ambBeat(hb) {
+  if (!amb || !hb.alive) return;
+  try { const A = beepCtx, now = A.currentTime, o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(62, now); o.frequency.exponentialRampToValueAtTime(38, now + .18);
+    g.gain.setValueAtTime(.16 * Math.max(.3, hb.strength), now); g.gain.exponentialRampToValueAtTime(.0008, now + .25); o.connect(g); g.connect(amb.out); o.start(now); o.stop(now + .3); } catch (e) {}
+}
+// iPhone needs a tap before sound can play: the first touch after opening starts the soundscape if it's on
+document.addEventListener("pointerdown", () => { if (S.settings.ambient && !amb && tab === "home") { unlockBeep(); setTimeout(ambientSync, 60); } }, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => ambientSync());
 // a few synthesized sounds (Web Audio), only with sound on (More → Look → Sound)
 let chargeOsc = null;
 function sfx(kind) {
@@ -788,6 +902,7 @@ function coreHomeView() {
           <div class="ch-heart${c.heart.alive ? "" : " weak"}" style="--bpm:${(60 / c.heart.bpm).toFixed(2)}s"><i></i><span>${c.heart.bpm} bpm · ${c.streak ? `${c.streak}-day streak · ${c.rank}` : "no streak yet"}</span></div></div>
         <button class="core-lensbtn${lens ? " on" : ""}" data-act="core-lens" aria-pressed="${lens}">◎ Lens</button>
         <button class="core-skybtn" data-act="sky-open" aria-label="Your sky: every workout as a star">✦ Sky</button>
+        <button class="core-weekbtn" data-act="replay" aria-label="Replay your week">▶ Week</button>
         <div class="core-pull" aria-hidden="true">✦ Let go to look up at your sky</div>
         <div id="core-lens" class="core-lens${lens ? "" : " off"}"></div>
         ${corePick ? corePickCard(corePick) : lens ? "" : `<p class="core-hint" aria-hidden="true">Drag to turn · pinch · tap a muscle</p>`}
@@ -938,18 +1053,20 @@ function yearGrid() {
   for (let w = 0; w < 53; w++) for (let dd = 0; dd < 7; dd++) {
     const k = addDays(start, w * 7 + dd), x = byDay.get(k), kinds = x ? [...x.kinds] : [];
     if (dd === 0 && keyToDate(k).getDate() <= 7) months.push(`<span style="grid-column:${w + 1}">${keyToDate(k).toLocaleDateString([], { month: "narrow" })}</span>`);
-    const cls = k > today ? "fut" : !kinds.length ? "" : kinds.length > 1 ? "mix" : kinds[0];
+    const cls = k > today ? "fut" : !kinds.length ? "" : kinds.length > 1 ? "k-mix" : "k-" + kinds[0];   // k- so they don't pick up the app's .wod styles
     cells.push(`<i class="yg ${cls}${x && x.pr ? " pr" : ""}" style="grid-column:${w + 1};grid-row:${dd + 2}" title="${k}${kinds.length ? ": " + kinds.map(z => SKY_KIND[z]).join(", ") : ""}${x && x.pr ? ", record" : ""}"></i>`);
   }
-  return `<h3>Your year</h3><div class="card"><p class="muted cnote" style="margin:0 0 8px">${d.items.length} workouts on ${d.days} days · ${d.records} records · ${d.cons.strongWeeks} weeks of 3+ days</p>
+  return `<h3>Your year</h3><div class="card"><p class="muted cnote" style="margin:0 0 8px">${d.items.length} workouts on ${d.days} days · ${d.records} record${d.records === 1 ? "" : "s"} · ${d.cons.strongWeeks} week${d.cons.strongWeeks === 1 ? "" : "s"} of 3+ days</p>
     <div class="ygrid" role="img" aria-label="A year of training: ${d.days} training days, ${d.records} records, ${d.cons.strongWeeks} weeks with 3 or more training days">${months.join("")}${cells.join("")}</div>
-    <div class="cleg"><span><i class="yg lift"></i>Strength</span><span><i class="yg cardio"></i>Cardio</span><span><i class="yg wod"></i>WOD</span><span><i class="yg mix"></i>Mixed</span><span><i class="yg pr"></i>Record</span></div></div>`;
+    <div class="cleg"><span><i class="yg k-lift"></i>Strength</span><span><i class="yg k-cardio"></i>Cardio</span><span><i class="yg k-wod"></i>WOD</span><span><i class="yg k-mix"></i>Mixed</span><span><i class="yg pr"></i>Record</span></div>
+    <button class="small-btn yg-week" data-act="replay">▶ Replay your week</button></div>`;
 }
 
 // after each render: hand the Core its stage and fresh data, or put it away
 function syncCore() {
   const on = tab === "home" && coreOn(), stage = $("#core-stage");
   document.documentElement.classList.toggle("core-mode", on);
+  ambientSync();
   if (!on) { if (coreMod) coreMod.hide(); return; }
   const go = m => { if (tab !== "home" || !coreOn()) return; const c = coreData();
     m.setStage($("#core-stage"), $("#core-lens"));
@@ -958,7 +1075,7 @@ function syncCore() {
     m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.show(); };
   if (coreMod) return go(coreMod);
   if (!coreLoading) coreLoading = import("./core/core.js").then(m => {
-    m.init($("#core-canvas"), { onPick: k => { if (k) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); } });
+    m.init($("#core-canvas"), { onPick: k => { if (k && !replay) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); ambBeat(hb); } });
     coreMod = m; return m;
   }).catch(e => { console.warn("Living Core unavailable", e); S.settings.core = false; render(); });
   coreLoading.then(m => m && go(m));
@@ -2392,6 +2509,7 @@ function moreView() {
     ${fold("training", "Training", "Groove sets, rest timer, rep ranges, heart rate", training)}
     <div class="card"><label class="fl">Look</label><div class="looks">${Object.keys(LOOKS).map(k => `<button data-look-set="${k}" class="${(LOOKS[st.look] ? st.look : "gotham") === k ? "on" : ""}" aria-label="${LOOKS[k].name} look"><i class="lk-${k}"></i><span>${LOOKS[k].name}</span></button>`).join("")}</div>
       <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
+      <div class="inrow"><label>Ambient sound on the Core (a drone, your heartbeat, notes that brighten as you recover)</label><div class="seg mini"><button data-ambient-set="1" class="${st.ambient ? "on" : ""}">On</button><button data-ambient-set="0" class="${!st.ambient ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
       ${!webglOK ? `<p class="muted fnote">This phone's browser can't draw 3D here, so Train shows the flat screen.</p>` : reduceMotion() ? `<p class="muted fnote">Reduce Motion is on in your phone's settings, so Train shows the calm flat screen with the same numbers.</p>` : ""}
       ${st.look === "classic" ? `<div class="inrow"><label>Classic</label><div class="seg mini">
@@ -2459,6 +2577,9 @@ document.addEventListener("click", e => {
   if (d.corePick) { startDive(d.corePick); return; }
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
   if (d.act === "sky-open") { openSkyView(); return; }
+  if (d.act === "replay" || d.act === "replay-again") { startReplay(); return; }
+  if (d.act === "replay-skip") { replayEnd(true); return; }
+  if (d.act === "replay-close") { stopReplay(); return; }
   if (d.act === "sky-exit") { if (coreMod) coreMod.closeSky(); return; }
   if (d.act === "sky-unstar") { if (coreMod) coreMod.skySelect(-1); $("#sky-card").innerHTML = ""; return; }
   if (d.skyZoom) { if (coreMod) coreMod.skyZoom(d.skyZoom); document.querySelectorAll("[data-sky-zoom]").forEach(x => x.classList.toggle("on", x === b)); return; }
@@ -2528,6 +2649,7 @@ document.addEventListener("click", e => {
     drawSheet(); return; }
   if (b.id === "sh-log") { if (chargeEatClick) { chargeEatClick = false; return; } fireSet(1); return; }   // keyboard, screen reader, Reduce Motion: one tap logs
   if (d.act === "log-now") { fireSet(1); return; }
+  if (d.ambientSet) { S.settings.ambient = d.ambientSet === "1"; save(); if (S.settings.ambient) unlockBeep(); render(); setTimeout(ambientSync, 80); return; }
   if (d.soundSet) { S.settings.sound = d.soundSet === "1"; save(); if (S.settings.sound) { unlockBeep(); sfx("hit"); } render(); return; }
   if (d.same !== undefined && cur) { const r = sameRef(cur.ex); if (r) { cur.reps = r.reps; cur.kg = r.kg || 0; cur.v = r.v || 0; logCur(); } return; }
   if (d.prog) { progEx = d.prog; render(); return; }
@@ -2599,7 +2721,7 @@ function syncA11y() {
 new MutationObserver(() => { if (!a11yQueued) { a11yQueued = true; queueMicrotask(syncA11y); } })
   .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 syncA11y();
-document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("#pace").hidden) paceClose(); else if (!$("#modal").hidden) { $("#modal").hidden = true; render(); } else if (!$("#sheet").hidden) closeSheet(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (replay) stopReplay(); else if (!$("#pace").hidden) paceClose(); else if (!$("#modal").hidden) { $("#modal").hidden = true; render(); } else if (!$("#sheet").hidden) closeSheet(); } });
 // service worker: check for a new version whenever the app comes back to the screen, and reload once it takes over
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   const hadSW = !!navigator.serviceWorker.controller;

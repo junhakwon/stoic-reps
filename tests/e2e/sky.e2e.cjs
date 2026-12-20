@@ -59,7 +59,7 @@ const seed = () => {   // a year: strength 3-4 days a week (some weeks only 2), 
   const p2 = await (await b.newContext({ ...devices["iPhone 13"], reducedMotion: "reduce" })).newPage();
   await p2.goto(URL); await p2.evaluate(seed); await p2.reload(); await p2.waitForTimeout(500);
   await p2.click('[data-tab="progress"]'); await p2.click('[data-ptab="body"]'); await p2.waitForTimeout(200);
-  const g = await p2.evaluate(() => ({ cells: document.querySelectorAll(".ygrid .yg").length, trained: document.querySelectorAll(".ygrid .yg.lift, .ygrid .yg.cardio, .ygrid .yg.wod, .ygrid .yg.mix").length, pr: document.querySelectorAll(".ygrid .yg.pr").length }));
+  const g = await p2.evaluate(() => ({ cells: document.querySelectorAll(".ygrid .yg").length, trained: document.querySelectorAll(".ygrid .yg.k-lift, .ygrid .yg.k-cardio, .ygrid .yg.k-wod, .ygrid .yg.k-mix").length, pr: document.querySelectorAll(".ygrid .yg.pr").length }));
   ok("Your year: a week per column, a day per row, coloured by what you did, records ringed", g.cells === 371 && g.trained > 150 && g.pr > 3, JSON.stringify(g));
   if (SHOTS) { const el = await p2.$(".ygrid"); await el.screenshot({ path: SHOTS + "/sky-4-yeargrid.png" }); }
 

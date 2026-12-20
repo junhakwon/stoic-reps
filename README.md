@@ -25,9 +25,12 @@ those muscles on the Core (a tap logs with Reduce Motion, a keyboard or a screen
 reps and kg are drag dials with a detent per unit. Finishing a workout round plays the finish on the Core. Pull down on the Core (or tap ✦ Sky) to look up into your sky
 (core/sky.js): every training day of the year is a star on a spiral (strength, cardio, WOD by colour; records are novas), and
 lines join each week's days, brighter for weeks of 3+. Weeks / Year zoom, tap a star for that day. Progress → Body has the
-flat "Your year" grid. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
+flat "Your year" grid. ▶ Week replays the last 7 days on the Core (each day's muscles flare in turn, about 15-20 s) and
+ends on one insight: the change against the week before, and the muscle that's waited longest. More → Look → Ambient sound
+adds a generative soundscape on the Core (a drone, a thump on each heartbeat, notes that turn major as you recover); off by
+default. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
 ## Tests
-- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations). No dependencies.
+- `node --test tests/*.test.mjs`: the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations, weekly replay). No dependencies.
 - `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium).

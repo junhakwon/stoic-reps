@@ -201,7 +201,7 @@ let cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat,
 let stage = null, lensEl = null, running = false, visible = false, raf = 0, last = 0, t0 = performance.now();
 let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = () => {}, onBeat = () => {};
 const view = { rot: .35, vrot: 0, tilt: .06, dist: 5, distTo: 5, idleAt: 0, hold: false };
-const Q = { level: 0, px: Math.min(2, devicePixelRatio || 1), ema: 16, slowFor: 0 };   // quality: 0 best .. 3 lightest
+const Q = { level: 0, px: Math.min(2, devicePixelRatio || 1), ema: 16, slowFor: 0, fastFor: 0, ups: 0 };   // quality: 0 best .. 3 lightest
 const RING = 120;
 // the dive: mode "core" (the figure) -> "in" (flying into a muscle) -> "dive" (the time tunnel) -> "out" (flying back)
 let mode = "core", fly = null, tun = null, diveEl = null;
@@ -505,7 +505,9 @@ function pickRing(x, y) {
 // ---------- quality: if frames run slow for a while, draw fewer pixels, then fewer particles ----------
 function governor(ms) {
   Q.ema += (ms - Q.ema) * .05;
-  if (Q.ema > 22 && Q.level < 3) { Q.slowFor += ms; if (Q.slowFor > 1500) { Q.level++; Q.slowFor = 0; applyQ(); } } else Q.slowFor = 0;
+  if (Q.ema > 22 && Q.level < 3) { Q.slowFor += ms; Q.fastFor = 0; if (Q.slowFor > 1500) { Q.level++; Q.slowFor = 0; applyQ(); } } else Q.slowFor = 0;
+  // and back up once it's been smooth for a while (a slow moment at launch shouldn't leave it blurry for good); at most twice
+  if (Q.ema < 14 && Q.level > 0 && Q.ups < 2) { Q.fastFor = (Q.fastFor || 0) + ms; if (Q.fastFor > 8000) { Q.level--; Q.ups++; Q.fastFor = 0; Q.ema = 16; applyQ(); } } else Q.fastFor = 0;
 }
 function applyQ() {
   Q.px = [Math.min(2, devicePixelRatio || 1), 1.5, 1.2, 1][Q.level];

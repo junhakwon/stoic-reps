@@ -1,6 +1,6 @@
 // Offline support. Online, every app file comes from the network (so updates show up right away) and the copy is
 // kept for offline use; offline, the kept copy is used. Bump VERSION when any file changes so phones pick it up.
-const VERSION = "stoicreps-55";
+const VERSION = "stoicreps-56";
 const FILES = ["./", "index.html", "style.css", "app.js", "quotes.js", "garmin.js", "wods.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png", "spidey.png", "widget/unbothered-widget.js", "looks.css", "core/model.js", "core/core.js", "core/dive.js", "core/sky.js", "vendor/three-core.min.js",
   "img/city.svg", "fonts/bebas-neue.woff2", "fonts/barlow-condensed-600.woff2", "fonts/cinzel-600.woff2", "fonts/cormorant-600.woff2", "fonts/cormorant-500-italic.woff2"];

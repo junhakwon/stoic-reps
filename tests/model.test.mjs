@@ -153,3 +153,22 @@ test("constellations: training days in a week are linked; 3+ days make a strong 
   assert.equal(c.lines.filter(l => l.bridge).length, 1);                // the two strong weeks joined
   void days;
 });
+
+const dayOfUTC = t => new Date(t).toISOString().slice(0, 10);
+test("weekReplay: 7 days oldest first, loads per muscle, and the change against the week before", () => {
+  const evs = [ev(1, ["lats", "arms"], 2), ev(30, ["quads"], 3), ev(24 * 9, ["quads"], 2.5)];
+  const w = M.weekReplay(evs, NOW, dayOfUTC);
+  assert.equal(w.days.length, 7); assert.equal(w.days[6].day, dayOfUTC(NOW)); assert.equal(w.days[0].day, dayOfUTC(NOW - 6 * DAY));
+  assert.equal(w.days[6].ms.lats, 2); assert.equal(w.days[5].ms.quads, 3);
+  assert.equal(w.load, 5); assert.equal(w.prevLoad, 2.5); assert.equal(w.active, 2); assert.equal(w.prevActive, 1);
+  assert.equal(w.top, "quads"); assert.equal(w.kind, "up"); assert.equal(Math.round(w.change * 100), 100);
+});
+test("weekReplay: the insight it ends on", () => {
+  assert.equal(M.weekReplay([], NOW, dayOfUTC).kind, "rest");
+  assert.equal(M.weekReplay([ev(2, ["chest"])], NOW, dayOfUTC).kind, "first");
+  assert.equal(M.weekReplay([ev(2, ["chest"])], NOW, dayOfUTC, 2).kind, "records");
+  assert.equal(M.weekReplay([ev(2, ["chest"], 1), ev(24 * 8, ["chest"], 1.05)], NOW, dayOfUTC).kind, "steady");
+  assert.equal(M.weekReplay([ev(2, ["chest"], 1), ev(24 * 8, ["chest"], 2)], NOW, dayOfUTC).kind, "down");
+  const w = M.weekReplay([ev(2, ["chest"]), ev(24 * 8, ["calves"]), ev(24 * 6, ["quads"])], NOW, dayOfUTC);
+  assert.equal(w.idle, "calves"); assert.equal(w.idleDays, 8);
+});
