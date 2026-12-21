@@ -459,7 +459,19 @@ function compile(m) {
   return (m._c = { T, ch, vis });
 }
 // follow-through: hands, feet, the head and whatever is held trail their parents by a beat
-const LAG = { foreA: .06, foreB: .06, prop: .09, head: .1, shinA: .045, shinB: .045 };
+// (a kinetic chain: hips lead, then the trunk, the upper arms, the forearms, the hands and what they hold)
+const LAG = { torso: .02, armA: .035, armB: .035, foreA: .07, foreB: .07, prop: .1, head: .1, shinA: .05, shinB: .05 };
+// the body is never quite still: breathing, a weight that drifts, a head that looks about, hands that settle;
+// smooth sums of sines (amplitude in radians, frequencies in Hz that never line up), strongest when the move is still
+const ALIVE = {
+  torso: [[.029, .368, .432], [.036, .176, .272], [.021, .208, .112]],
+  head: [[.046, .304, .496], [.065, .144, .224], [.033, .192, .336]],
+  armA: [[.052, .224, .368], [.026, .16, .304], [.039, .272, .176]], armB: [[.052, .24, .336], [.026, .192, .288], [.039, .256, .208]],
+  foreA: [[.065, .288, .416], [0, 0, 0], [0, 0, 0]], foreB: [[.065, .32, .384], [0, 0, 0], [0, 0, 0]],
+  root: [[0, 0, 0], [.039, .112, .192], [.016, .16, .24]],
+};
+const PH = n => [...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 1000 / 159;
+function alive(amp, f1, f2, t, ph) { return amp * (.6 * Math.sin(2 * Math.PI * f1 * t + ph) + .4 * Math.sin(2 * Math.PI * f2 * t + 2.3 * ph + 1.1)); }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // a launch velocity: speed (m/s), angle up from level, a slight turn to the side (both radians), heading +z
 function dirV(sp, up, side) { return [sp * Math.cos(up) * Math.sin(side), sp * Math.sin(up), sp * Math.cos(up) * Math.cos(side)]; }
@@ -522,6 +534,30 @@ export function poseAt(m, t, amt = 1, noBall = false) {
       for (let c = 0; c < 3; c++) acc[c] += w * herm(T, ch[n][c].v, ch[n][c].d, i, tt);
     }
     p[n] = acc;
+  }
+  // (always on but gentle; the keyed motion carries it, and in a hold it is all that moves)
+  const lifeK = edge * .75 * (m.calm ?? 1);
+  if (lifeK > 0) {
+    // (while the arms are posed as mirror images they drift as mirror images, so a symmetric stretch stays symmetric)
+    if (!m._symK) m._symK = m.keys.map(([, k]) => +["arm", "fore"].every(b => { const a = k[b + "A"] || [0, 0, 0], q = k[b + "B"] || [0, 0, 0]; return Math.abs(a[0] - q[0]) + Math.abs(a[1] + q[1]) + Math.abs(a[2] + q[2]) < 1e-6; }));
+    const si = seg(T, t), sk = m._symK, su = T[si + 1] > T[si] ? ss((t - T[si]) / (T[si + 1] - T[si])) : 0;
+    const tw = sk[si] + ((sk[si + 1] ?? sk[si]) - sk[si]) * su, base = m.name || "";
+    const nz = (n, c) => { const A = ALIVE[n][c]; return A[0] ? lifeK * alive(A[0], A[1], A[2], t, PH(n + base) + c * 1.7) : 0; };
+    for (const n in ALIVE) {
+      const v = p[n] || [0, 0, 0], tn = /^(arm|fore)B$/.test(n) ? n.slice(0, -1) + "A" : null;
+      // (and the trunk then only breathes: a sideways sway or twist would break the mirror)
+      const side = (n === "torso" || n === "root") ? 1 - tw : 1;
+      p[n] = v.map((x, c) => x + (c && !tn ? side : 1) * (tn ? tw * (c ? -1 : 1) * nz(tn, c) + (1 - tw) * nz(n, c) : nz(n, c)));
+    }
+  }
+
+  if (edge > 0) {
+    // soft joint limits: an elbow is never locked quite straight, nor a standing knee
+    const smin = (x, c, k) => c - ((c - x) + Math.sqrt((c - x) * (c - x) + k * k)) / 2;
+    for (const n of ["foreA", "foreB"]) if (p[n]) { const x = p[n][0]; p[n][0] = x + edge * (smin(x, -.14, .12) - x); }
+    for (const n of ["shinA", "shinB"]) if (p[n] && !m.air) { const x = p[n][0]; p[n][0] = x + edge * (-smin(-x, -.06, .08) - x); }
+    // the eyes stay level: the head takes back part of a sideways lean of the trunk
+    if (!m.air && p.head && p.torso) p.head[2] -= edge * .35 * (p.torso[2] + (p.root ? p.root[2] : 0));
   }
   enrich(p, m, ss(Math.min(t, end - t) / .8));
   // the ground: if a foot would sink through the floor, the whole body rises by that much (moves in the air skip it)

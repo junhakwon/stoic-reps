@@ -12,6 +12,8 @@ export function sportMoves(h) {
   const PALM = add(HAND_A, [-.075, -.06, .03]);   // a ball held in hand A's palm (rest coordinates: the palm faces in)
   const vis = (o, k) => o.map(([t, p], i) => [t, k[i] ? P(p, k[i]) : p]);
   const TAU = 2 * Math.PI;
+  // a held pose eases off a touch (a share k of the way back toward standing), so a hold settles instead of freezing
+  const settle = (pose, k) => { const o = {}; for (const n in pose) o[n] = Array.isArray(pose[n]) ? pose[n].map(v => v * (1 - k)) : pose[n]; return o; };
   // a leg reaching for a point: the hip and knee angles (in the leg's own side plane) that put its ankle at target
   // (y, z) with the hip at (y, z); the knee bends forward, as knees do
   const L1 = .4155, L2 = .4;
@@ -99,7 +101,7 @@ export function sportMoves(h) {
     const LAND = P(sym({ thigh: [-.75, 0, .12], shin: [1.15, 0, 0] }), { at: [0, -.22, .45], torso: [.5, -.1, 0], head: [-.4, 0, 0],
       armA: [-.4, 0, .2], foreA: [-.5, 0, 0], armB: B([-.6, 0, .3]), foreB: B([-.8, 0, 0]) });
     const tb = 1.75, th = 3.9;
-    const keys = vis([[0, R0], [.8, READY], [1.3, READY], [tb, BUMP], [2.35, READY], [2.75, STEP], [3.05, STEP2], [3.35, LOAD], [3.68, JUMP], [th, HIT], [4.3, LAND],
+    const keys = vis([[0, R0], [.8, READY], [1.3, P(READY, { at: [0, -.13, 0], torso: [.3, 0, 0] })], [tb, BUMP], [2.35, READY], [2.75, STEP], [3.05, STEP2], [3.35, LOAD], [3.68, JUMP], [th, HIT], [4.3, LAND],
       [5.3, P(LAND, { at: [0, -.12, .45] })], [6.4, R0]], [{ "~vball": 0 }, null, { "~vball": 1 }, null, null, null, null, null, null, null, null, null, { "~vball": 0 }]);
     const plat = on("foreA", [.3, .97, .08], [-.12, .02, .03]), hit = on("handA", HAND_A, [0, .11, .04]);
     out.push({ name: "volleyball", face: .8, dist: 6, keys,
@@ -119,7 +121,7 @@ export function sportMoves(h) {
       armB: B([.2, 0, .3]), foreB: B([-1.1, 0, 0]), thighA: [-.65, 0, .1], shinA: [.85, 0, 0], thighB: B([-.1, 0, .05]), shinB: B([.45, 0, 0]) }), -.35);
     const ht = 3.3, head = on("prop", add(HAND_A, [0, -.5, 0]));
     const keys = vis([[0, R0], [.8, RDY], [1.15, P(RDY, { at: [0, -.02, 0] })], [1.35, P(RDY, { at: [0, -.15, 0] })], [1.85, P(BACK, { at: [0, -.1, -.1] })], [2.7, BACK],
-      [3.05, P(BACK, { at: [0, .15, -.2] })], [ht, SMASH], [3.65, FOL], [4.6, FOL], [5.2, RDY], [6.2, R0]],
+      [3.05, P(BACK, { at: [0, .15, -.2] })], [ht, SMASH], [3.65, FOL], [4.6, settle(FOL, .18)], [5.2, RDY], [6.2, R0]],
       [{ "~shuttle": 0 }, null, { "~shuttle": 1 }, null, null, null, null, null, null, null, { "~shuttle": 0 }]);
     out.push({ name: "badminton", props: ["brack"], face: .9, dist: 5.6, keys,
       hops: [[1.2, [-.2, 2.5, 6.5], ht, head, 2.0], [ht, head, ht + .4, [-.1, .03, 5.2], 0]], ballSpin: [[0, [-.7, 0, 0]], [ht, [-1.4, 0, 0]], [ht + .1, [.6, 0, 0]]] });
@@ -384,7 +386,7 @@ export function sportMoves(h) {
     const SLIDE = P({ thighA: [-1.8, 0, .1], shinA: [2.3, 0, 0], thighB: B([.75, 0, .05]), shinB: B([.9, 0, 0]), at: [0, -.6, .0], torso: [.95, 0, 0], head: [-.8, 0, 0],
       armA: [-1.05, 0, .05], foreA: [-.1, 0, 0], armB: B([-.5, 0, .9]), foreB: B([-.3, 0, 0]) });
     const rt = 3.9, grip = on("handA", HAND_A, [0, -.11, .06]);
-    const keys = [[0, R0], [1.2, HACK], [1.8, HACK], [2.4, BACK], [3.0, P(SLIDE, { at: [0, -.58, -.2] })], [rt, SLIDE], [4.5, P(SLIDE, { at: [0, -.6, .08], armA: [-1.3, 0, .05] })],
+    const keys = [[0, R0], [1.2, HACK], [1.8, P(HACK, { at: [0, -.47, -.38], torso: [.62, 0, 0], head: [-.5, 0, 0] })], [2.4, BACK], [3.0, P(SLIDE, { at: [0, -.58, -.2] })], [rt, SLIDE], [4.5, P(SLIDE, { at: [0, -.6, .08], armA: [-1.3, 0, .05] })],
       [5.6, P(SLIDE, { at: [0, -.6, .1], armA: [-1.3, 0, .05] })], [6.8, P(HACK, { at: [0, -.3, .05], "~stone": 1 })], [7.4, P(R0, { "~stone": 0 })], [8.4, R0]];
     keys[1][1] = P(keys[1][1], { "~stone": 1 });
     out.push({ name: "curling", props: ["broom"], face: .4, dist: 5.8, keys, hold: [[0, rt, "handA", HAND_A, [0, -.11, .06]]],
@@ -401,7 +403,7 @@ export function sportMoves(h) {
       armA: [-.25, 0, -.05], foreA: [-.05, 0, 0], armB: B([-.4, 0, 1.15]), foreB: B([-.2, 0, 0]) });
     const FOL = P(SLIDE, { armA: [-2.2, 0, -.1], foreA: [-.6, 0, 0], at: [-.05, -.4, .36], torso: [.65, 0, 0] });
     const rt = 3.55, bpt = add(HAND_A, [-.1, -.08, .04]);
-    const keys = [[0, R0], [1.0, P(HOLD, { "~bowl": 1 })], [1.6, HOLD], [2.0, S1], [2.45, S2], [2.9, S3], [rt, SLIDE], [3.9, FOL], [5.2, FOL], [5.9, P(FOL, { "~bowl": 1 })], [6.4, P(FOL, { "~bowl": 0 })], [7.6, R0]];
+    const keys = [[0, R0], [1.0, P(HOLD, { "~bowl": 1 })], [1.6, P(HOLD, { torso: [.28, 0, 0], at: [0, -.06, 0], head: [-.25, 0, 0] })], [2.0, S1], [2.45, S2], [2.9, S3], [rt, SLIDE], [3.9, FOL], [5.2, settle(FOL, .15)], [5.9, P(settle(FOL, .3), { "~bowl": 1 })], [6.4, P(settle(FOL, .35), { "~bowl": 0 })], [7.6, R0]];
     out.push({ name: "bowling", face: .4, dist: 5.8, keys, hold: [[0, rt, "handA", bpt]],
       hops: [[rt, on("handA", bpt), rt + .15, [.2, .108, 1.05], 0], [rt + .15, [.2, .108, 1.05], rt + 2.8, [.05, .108, 9], 0]],
       ballSpin: [[0, [0, 0, 0]], [rt, [0, 0, 0]], [rt + 2.8, [70, 0, -4]]] });
@@ -468,7 +470,7 @@ export function sportMoves(h) {
     const ADV = P(EG, { thighA: [-.75, 0, .1], shinA: [.6, 0, 0], at: [0, -.1, .1] }), ADV2 = P(EG, { at: [0, -.13, .2] });
     const LUNGE = P(EG, { thighA: [-1.35, 0, .05], shinA: [1.25, 0, 0], thighB: B([.55, .9, .3]), shinB: B([.05, 0, 0]), at: [0, -.33, .65], torso: [.2, -.45, 0], head: [-.15, .8, 0],
       armA: [-1.55, 0, -.02], foreA: [0, 0, 0], prop: [-.1, 0, 0], armB: B([.55, 0, .65]), foreB: B([-.05, 0, 0]) });
-    const keys = [[0, R0], [1.0, EG], [1.6, EG], [1.85, ADV], [2.1, ADV2], [2.5, ADV2], [2.75, P(ADV2, { armA: [-1.4, 0, 0], foreA: [-.15, 0, 0] })], [3.0, LUNGE], [3.6, LUNGE], [4.1, ADV2], [4.6, EG], [5.2, EG], [6.2, R0]];
+    const keys = [[0, R0], [1.0, EG], [1.6, P(EG, { at: [0, -.15, 0] })], [1.85, ADV], [2.1, ADV2], [2.5, ADV2], [2.75, P(ADV2, { armA: [-1.4, 0, 0], foreA: [-.15, 0, 0] })], [3.0, LUNGE], [3.6, P(LUNGE, { at: [0, -.31, .63], torso: [.14, -.45, 0] })], [4.1, ADV2], [4.6, EG], [5.2, settle(EG, .1)], [6.2, R0]];
     out.push({ name: "fencing", props: ["foil"], face: 1.15, keys });
   }
 
@@ -480,7 +482,7 @@ export function sportMoves(h) {
     const ANCHOR = P(base, head, { armB: B([0, 0, 1.52]), foreB: B([0, 0, 0]), armA: [-.25, 0, 1.45], foreA: [0, 0, 2.9] });
     const LOOSE = P(ANCHOR, { armA: [.1, 0, 1.5], foreA: [0, 0, 2.2] });
     const rt = 4.6, nock = [-.02, 0, 0];
-    const keys = [[0, R0], [1.0, P(SET, { "~bow": 1, "~bowd": 0, "~arrow": 0 })], [1.8, SET], [2.5, RAISE], [3.1, P(ANCHOR, { "~bow": 1, "~bowd": 0, "~arrow": 1 })], [3.15, P(ANCHOR, { "~bow": 0, "~bowd": 1 })],
+    const keys = [[0, R0], [1.0, P(SET, { "~bow": 1, "~bowd": 0, "~arrow": 0 })], [1.8, P(SET, { torso: [-.04, 0, 0], head: [-.08, -1.25, 0] })], [2.5, RAISE], [3.1, P(ANCHOR, { "~bow": 1, "~bowd": 0, "~arrow": 1 })], [3.15, P(ANCHOR, { "~bow": 0, "~bowd": 1 })],
       [rt, P(ANCHOR, { "~arrow": 1, "~afly": 0 })], [rt + .02, P(ANCHOR, { "~arrow": 0, "~afly": 1 })], [rt + .2, LOOSE], [rt + .7, P(LOOSE, { "~afly": 0 })], [rt + 1.4, P(LOOSE, { "~bowd": 1, "~bow": 0 })],
       [rt + 1.45, P(LOOSE, { "~bowd": 0, "~bow": 1 })], [rt + 2.1, SET], [rt + 3.2, P(R0, { "~bow": 0 })]];
     out.push({ name: "archery", tool: {}, face: .1, dist: 5.6, keys, throw: { t0: rt, bone: "tool", pt: [-.6, 0, 0], v: [-30, .4, 0], spin: 0 } });
@@ -696,7 +698,7 @@ export function sportMoves(h) {
     const FOL = hips(P(REL, { torso: [.2, .8, 0], head: [0, -.6, 0], armA: [-1.3, 0, 1.25], foreA: [-.1, 0, 0] }), .2);
     const READY = P(sym({ thigh: [-.25, 0, .12], shin: [.4, 0, 0] }), { at: [0, -.07, 0], torso: [.2, 0, 0], armA: [-.8, 0, -.2], foreA: [-1.0, 0, 0], armB: B([-.5, 0, .3]), foreB: B([-.8, 0, 0]) });
     const rt = 3.0, grip = [0, -.03, .13];
-    const keys = [[0, R0], [1.0, P(READY, { "~frisbee": 1 })], [1.6, READY], [2.1, P(WIND, { torso: [.35, -.9, 0] })], [2.5, WIND], [2.75, WIND], [rt, REL], [3.3, FOL], [4.3, P(FOL, { "~frisbee": 1 })], [4.7, P(FOL, { "~frisbee": 0 })], [5.7, R0]];
+    const keys = [[0, R0], [1.0, P(READY, { "~frisbee": 1 })], [1.6, settle(READY, .12)], [2.1, P(WIND, { torso: [.35, -.9, 0] })], [2.5, WIND], [2.75, WIND], [rt, REL], [3.3, FOL], [4.3, P(settle(FOL, .18), { "~frisbee": 1 })], [4.7, P(settle(FOL, .2), { "~frisbee": 0 })], [5.7, R0]];
     out.push({ name: "ultimate", face: .25, dist: 5.8, keys, hold: [[0, rt, "handA", HAND_A, grip]], throw: { t0: rt, bone: "handA", pt: HAND_A, off: grip, v: dirV(13, .14, .25), spin: 0 } });
   }
 
