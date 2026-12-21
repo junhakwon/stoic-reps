@@ -90,13 +90,23 @@ function sampleData() {
 }
 function leaveDemo() {
   if (!DEMO) return;
-  DEMO = false; S = fillIn(defaults()); S.settings.uiV = 1; S.settings.lookV = 1; memoBox.clear(); save();
+  // a device that already has a log (the sample forced with ?demo=1) goes back to it, untouched; otherwise a fresh start
+  DEMO = false; memoBox.clear();
+  const own = loadOwn();
+  if (own) S = own; else { S = fillIn(defaults()); S.settings.uiV = 1; S.settings.lookV = 1; save(); }
   document.documentElement.classList.remove("demo");
+  try { if (location.search) history.replaceState(null, "", location.pathname); } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", () => { const b = document.querySelector("[data-act=demo-fresh]"); if (b && DEMO && loadOwn()) b.textContent = "Exit sample"; });
+function loadOwn() {
+  try { const raw = localStorage.getItem(KEY); if (raw) return fillIn(Object.assign(defaults(), JSON.parse(raw))); } catch (e) {}
+  return null;
 }
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) return fillIn(Object.assign(defaults(), JSON.parse(raw))); } catch (e) {}
   const q = new URLSearchParams(location.search).get("demo");
-  if (q === "1" || (q !== "0" && !navigator.webdriver)) { DEMO = true; document.documentElement.classList.add("demo"); return sampleData(); }
+  if (q === "1") { DEMO = true; document.documentElement.classList.add("demo"); return sampleData(); }   // a preview: your own log stays as it is
+  const own = loadOwn(); if (own) return own;
+  if (q !== "0" && !navigator.webdriver) { DEMO = true; document.documentElement.classList.add("demo"); return sampleData(); }
   return defaults();
 }
 function fillIn(s) {
@@ -2681,7 +2691,7 @@ document.addEventListener("click", e => {
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
   if (d.act === "sky-open") { openSkyView(); return; }
   if (d.act === "ph-sky") { tab = "home"; render(); window.scrollTo(0, 0); setTimeout(openSkyView, 350); return; }
-  if (d.act === "demo-fresh") { leaveDemo(); render(); syncCore(); toast("Fresh start. Your first set makes it yours."); return; }
+  if (d.act === "demo-fresh") { const had = !!loadOwn(); leaveDemo(); render(); syncCore(); toast(had ? "Back to your own log" : "Fresh start. Your first set makes it yours."); return; }
   if (d.act === "bare-more") { bareOpen = true; syncCore(); haptic(); return; }
   if (d.act === "bare-less") { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }
   if (d.act === "replay" || d.act === "replay-again") { startReplay(); return; }

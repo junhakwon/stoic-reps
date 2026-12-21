@@ -61,7 +61,7 @@ the quads, hamstrings and calves), drawn as points strung along fibre lines. A f
 outlines the body from any angle.
 
 A first visit (nothing saved on the device) shows the app with sample data, so a shared link shows what it can do.
-Nothing is saved while it shows; the first real log, an import or "Start fresh" clears it. `?demo=1` forces it.
+Nothing is saved while it shows; the first real log, an import or "Start fresh" clears it. `?demo=1` previews it on any device, without touching a log already there ("Exit sample" goes back to it).
 
 The bare Core ("Just the Core") is the home screen. Coming back after 5 minutes away returns to it.
 
