@@ -65,6 +65,7 @@ function defaults() {
 // a first visit (nothing saved on this device): show the app with sample data. Nothing is saved while it shows; the
 // first real log (a set, run, workout or import) or "Start fresh" clears the samples and starts the visitor's own data.
 let DEMO = false;
+let rawBad = false;   // the saved log is there but won't read (see loadOwn)
 let S = load();
 function sampleData() {
   const s = defaults(), day = 864e5, now = Date.now();
@@ -99,8 +100,46 @@ function leaveDemo() {
 }
 document.addEventListener("DOMContentLoaded", () => { const b = document.querySelector("[data-act=demo-fresh]"); if (b && DEMO && loadOwn()) b.textContent = "Exit sample"; });
 function loadOwn() {
-  try { const raw = localStorage.getItem(KEY); if (raw) return fillIn(Object.assign(defaults(), JSON.parse(raw))); } catch (e) {}
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); if (raw) return fillIn(Object.assign(defaults(), JSON.parse(raw))); } catch (e) {
+    // a log that won't read is never written over: it's set aside first (and the automatic backup restores it, below)
+    try { if (raw && !localStorage.getItem(KEY + ".rescue")) localStorage.setItem(KEY + ".rescue", raw); } catch (e2) {}
+    rawBad = true;
+  }
   return null;
+}
+// ---------- automatic backup ----------
+// A copy of the log is kept apart from it (in the app's Cache Storage, one copy per day, the last 10 days), so a log
+// that gets damaged, or lost while the rest of the app's storage survives, can be put back. It is the same JSON as
+// More → Backup, under its own name: the log itself, its key and its shape are untouched.
+const BK_CACHE = "unbothered-backup", bkUrl = d => new URL("./__backup/" + d, location.href).href;
+let bkTimer = 0;
+function backupSoon() {
+  if (DEMO || !("caches" in window)) return;
+  clearTimeout(bkTimer);
+  bkTimer = setTimeout(async () => {
+    try {
+      const c = await caches.open(BK_CACHE); await c.put(bkUrl(dayKey(Date.now())), new Response(JSON.stringify(S), { headers: { "content-type": "application/json" } }));
+      const ks = (await c.keys()).map(k => k.url).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 10))) await c.delete(k);
+    } catch (e) {}
+  }, 2500);
+}
+async function latestBackup() {
+  try {
+    const c = await caches.open(BK_CACHE), ks = (await c.keys()).map(k => k.url).sort().reverse();
+    for (const k of ks) { try { const s = JSON.parse(await (await c.match(k)).text()); if (s && Array.isArray(s.sets)) return { s, day: k.split("/").pop() }; } catch (e) {} }
+  } catch (e) {}
+  return null;
+}
+// no readable log on this device (damaged or gone) but a backup exists: put the newest one back and say so
+async function restoreIfLost() {
+  if (!("caches" in window)) { rawBad = false; return; }
+  if (loadOwn()) return;
+  const b = await latestBackup();
+  // (nothing to restore from: carry on, saving again; the damaged log stays set aside under its own name)
+  if (!b) { if (rawBad) { rawBad = false; toast("Your saved log couldn't be read. A copy of it was kept aside", true); } return; }
+  try { localStorage.setItem(KEY, JSON.stringify(b.s)); } catch (e) { return; }
+  sessionStorage.setItem("unbothered.restored", b.day); location.replace(location.pathname);
 }
 function load() {
   const q = new URLSearchParams(location.search).get("demo");
@@ -119,7 +158,7 @@ function fillIn(s) {
   if (!Array.isArray(s.wods)) s.wods = [];
   return s;
 }
-function save() { memoBox.clear(); if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save on this device", true); } }
+function save() { memoBox.clear(); if (DEMO || rawBad) return; try { localStorage.setItem(KEY, JSON.stringify(S)); backupSoon(); } catch (e) { toast("Could not save on this device", true); } }
 // results of the heavier calculations, kept until the data changes (save) or the screen is drawn again (render)
 const memoBox = new Map();
 function memo(key, fn) { if (memoBox.has(key)) return memoBox.get(key); const v = fn(); memoBox.set(key, v); return v; }
@@ -1148,10 +1187,10 @@ function syncCore() {
       dev: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].dev.score])), heart: c.heart, pal: c.pal, ready: c.ready, streak: c.streak });
     m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.setMoves(S.settings.moves !== false && !replay); m.show(); };
   if (coreMod) return go(coreMod);
-  if (!coreLoading) coreLoading = import("./core/core.js").then(m => {
-    m.init($("#core-canvas"), { onPick: k => { if (k && !replay) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); ambBeat(hb); } });
+  if (!coreLoading) coreLoading = import("./core/core.js").then(m => Promise.resolve(
+    m.init($("#core-canvas"), { onPick: k => { if (k && !replay) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); ambBeat(hb); } })).then(() => {
     coreMod = m; return m;
-  }).catch(e => { console.warn("Living Core unavailable", e); S.settings.core = false; render(); });
+  })).catch(e => { console.warn("Living Core unavailable", e); S.settings.core = false; render(); });
   coreLoading.then(m => m && go(m));
   if (stage) stage.classList.add("loading");
 }
@@ -2825,6 +2864,10 @@ document.addEventListener("change", e => {
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 
 render();
+// (start the day's backup on opening, and put back a lost log from the last one)
+if (!DEMO) { backupSoon(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {} }   // (and ask the browser to keep this app's storage)
+restoreIfLost();
+try { const d = sessionStorage.getItem("unbothered.restored"); if (d) { sessionStorage.removeItem("unbothered.restored"); setTimeout(() => toast("Your log was restored from the automatic backup of " + d), 600); } } catch (e) {}
 wodTicking();
 setTimeout(garminAuto, 700);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (garminPendingNow()) render(); else setTimeout(garminAuto, 700); } });
@@ -2848,5 +2891,9 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => {});
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+  // (a new version takes over in the background; the page reloads into it only once nothing is open: no set being
+  // logged, no orders running, no rest timer, no camera)
+  const busy = () => ["#sheet", "#orders", "#rest", "#modal", "#pace"].some(q => { const el = $(q); return el && !el.hidden; }) || !!document.querySelector("video");
+  const swap = () => { if (reloaded) return; if (!document.hidden && busy()) return void setTimeout(swap, 2000); reloaded = true; location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW) swap(); });
 }

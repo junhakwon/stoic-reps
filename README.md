@@ -7,7 +7,14 @@ workout picked from your last four weeks (what's due, what's recovered),
 runs, pool and open-water swims (credited to the whole body) and soccer read from Garmin .fit files (or added by hand),
 records, charts and verified Stoic quotes. Installable on iPhone: open the site in Safari → Share → Add to Home Screen.
 
-All data stays on the device (localStorage). Use More → Backup to export/import JSON.
+All data stays on the device (localStorage). Use More → Backup to export/import JSON. The app also keeps its own automatic backup: once a day a copy of the log goes into the app's Cache Storage (the last
+10 days are kept). If the saved log ever can't be read, it is set aside untouched (under `stoicreps.v1.rescue`) and the newest
+backup is put back, with a note saying so. The log itself, its key and its shape are unchanged.
+
+Opening is offline-first: the service worker serves the app from its cache at once and fetches a new version in the
+background, and the page reloads into it when nothing is open (no set being logged, no orders, rest timer or camera).
+The 3D figure's ~110k particles are built once and kept on the device (keyed by a fingerprint of everything that shapes
+them), so later launches skip the build: about 0.9 s to a live figure instead of 3.4 s under 4× CPU throttling.
 
 Quotes are checked word for word against public-domain translations: Marcus Aurelius and Epictetus (tr. George Long),
 Seneca (tr. Richard M. Gummere). About 40% of quotes are in the Stoic spirit instead: the Dark Knight trilogy, Rocky, Roosevelt,

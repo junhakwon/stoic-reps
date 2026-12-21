@@ -482,29 +482,57 @@ function buildFigure(total) {
   for (let i = body.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [body[i], body[j]] = [body[j], body[i]]; }
   const gear = [...Array(pn).keys()].filter(i => prop[i]).sort((a, b) => prop[a] - prop[b]), ranges = {};
   gear.forEach((src, i) => { const r = ranges[prop[src]] || (ranges[prop[src]] = [i, 0]); r[1]++; });
-  const geo = ord => {
-    const mix = (a, k) => { const o = new Array(ord.length * k); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-    return build(mix(pos, 3), mix(dir, 3), mix(fibs, 3), ...[reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex].map(a => mix(a, 1)));
-  };
-  return { geo: geo(body), gear: geo(gear), ranges, anchors, count: body.length };
-}
-function build(pos, dir, fibs, reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex) {
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
-  g.setAttribute("aReg", new T.Float32BufferAttribute(reg, 1));
-  g.setAttribute("aTier", new T.Float32BufferAttribute(tier, 1));
-  g.setAttribute("aSeed", new T.Float32BufferAttribute(seed, 1));
-  g.setAttribute("aBreath", new T.Float32BufferAttribute(breath, 1));
   // packed in pairs (WebGL allows only 16 attributes): density + baked shadow, second bone + its weight
-  g.setAttribute("aDensAO", new T.Float32BufferAttribute(dens.map((d, i) => Math.floor(d * 1000) + Math.min(.999, ao[i])), 1));
-  g.setAttribute("aBone", new T.Float32BufferAttribute(bone, 1));
-  g.setAttribute("aJoint", new T.Float32BufferAttribute(bone2.map((b, i) => b + Math.min(.999, wgt[i])), 1));
-  g.setAttribute("aProp", new T.Float32BufferAttribute(prop, 1));
-  g.setAttribute("aSkin", new T.Float32BufferAttribute(skin, 1));
-  g.setAttribute("aFlex", new T.Float32BufferAttribute(flex, 1));
-  g.setAttribute("aFib", new T.Float32BufferAttribute(fibs, 3));
+  const densAO = dens.map((d, i) => Math.floor(d * 1000) + Math.min(.999, ao[i])), joint = bone2.map((b, i) => b + Math.min(.999, wgt[i]));
+  const SRC = { position: pos, aDir: dir, aFib: fibs, aReg: reg, aTier: tier, aSeed: seed, aBreath: breath, aDensAO: densAO, aBone: bone, aJoint: joint, aProp: prop, aSkin: skin, aFlex: flex };
+  const pack = ord => Object.fromEntries(FIG_ATTRS.map(([n, k]) => { const a = SRC[n], o = new Float32Array(ord.length * k); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return [n, o]; }));
+  return { geo: pack(body), gear: pack(gear), ranges, anchors: anchors.map(a => a.map(v => ({ x: v.x, y: v.y, z: v.z, bone: v.bone }))), count: body.length };
+}
+// the particle attributes, [name, components]
+const FIG_ATTRS = [["position", 3], ["aDir", 3], ["aFib", 3], ["aReg", 1], ["aTier", 1], ["aSeed", 1], ["aBreath", 1], ["aDensAO", 1], ["aBone", 1], ["aJoint", 1], ["aProp", 1], ["aSkin", 1], ["aFlex", 1]];
+function build(d) {
+  const g = new T.BufferGeometry();
+  for (const [n, k] of FIG_ATTRS) g.setAttribute(n, new T.BufferAttribute(d[n], k));
   return g;
+}
+// ---------- the figure, kept on the device ----------
+// Sampling ~110k particles takes a noticeable moment on a phone, so the finished buffers are kept in Cache Storage
+// under a fingerprint of everything that shapes them (the parts, skin, gear, bones and the sampling code itself):
+// any change to those makes a new fingerprint, and the figure is simply built afresh once and kept again.
+const FIG_CACHE = "unbothered-figure";
+function figKey(total) {
+  const src = JSON.stringify([total, PARTS, SKIN, LINES, VEIN_PARTS, FEATURES, PROP_GEO, BONES, CENTER_Y, JOINT_R], (k, v) => typeof v === "function" ? v.toString() : v)
+    + buildFigure.toString() + region.toString() + actOf.toString();
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;   // cyrb53
+  for (let i = 0; i < src.length; i++) { const c = src.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return "fig-" + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// one file: a little JSON header (ranges, anchors, count, each array's length), then the arrays back to back
+function figPack(f) {
+  const arrs = [...FIG_ATTRS.map(([n]) => f.geo[n]), ...FIG_ATTRS.map(([n]) => f.gear[n])];
+  const head = new TextEncoder().encode(JSON.stringify({ ranges: f.ranges, anchors: f.anchors, count: f.count, lens: arrs.map(a => a.length) }));
+  const hl = (head.length + 3) & ~3, out = new Uint8Array(8 + hl + arrs.reduce((t, a) => t + a.byteLength, 0));
+  new DataView(out.buffer).setUint32(0, 0x46494731); new DataView(out.buffer).setUint32(4, head.length); out.set(head, 8);
+  let o = 8 + hl; for (const a of arrs) { out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; }
+  return out.buffer;
+}
+function figUnpack(buf) {
+  const dv = new DataView(buf); if (dv.getUint32(0) !== 0x46494731) throw new Error("not a figure");
+  const hlen = dv.getUint32(4), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hlen)));
+  let o = 8 + ((hlen + 3) & ~3); const arrs = head.lens.map(n => { const a = new Float32Array(buf, o, n); o += n * 4; return a; });
+  if (o !== buf.byteLength) throw new Error("figure file is the wrong size");
+  const pick = k => Object.fromEntries(FIG_ATTRS.map(([n], i) => [n, arrs[k * FIG_ATTRS.length + i]]));
+  return { geo: pick(0), gear: pick(1), ranges: head.ranges, anchors: head.anchors, count: head.count };
+}
+async function loadFigure(total) {
+  const key = figKey(total), url = new URL("./__figure/" + key, location.href).href;
+  let c = null; try { c = await caches.open(FIG_CACHE); } catch (e) {}
+  if (c) try { const hit = await c.match(url); if (hit) return figUnpack(await hit.arrayBuffer()); } catch (e) {}
+  const f = buildFigure(total);
+  // (kept for next time once the figure is up; older fingerprints are dropped)
+  if (c) setTimeout(async () => { try { for (const k of await c.keys()) if (k.url !== url) await c.delete(k); await c.put(url, new Response(figPack(f), { headers: { "content-type": "application/octet-stream" } })); } catch (e) {} }, 1500);
+  return f;
 }
 
 const FIG_VS = `
@@ -700,25 +728,26 @@ const RING = 120;
 let mode = "core", fly = null, tun = null, diveEl = null;
 const dv = { camZ: 3, vz: 0, fade: 0, sel: -1, labels: [], labEl: null, onRing: () => {}, onTime: () => {}, onExit: () => {}, shownRing: -2, enterAt: 0 };
 
-export function init(canvas, opts = {}) {
+export async function init(canvas, opts = {}) {
+  const f = await loadFigure(40000);
   onPick = opts.onPick || onPick; onBeat = opts.onBeat || onBeat;
   R = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
   R.setPixelRatio(Q.px);
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(34, 1, .05, 60);
   group = new T.Group(); scene.add(group);
-  const f = buildFigure(40000); restAnchors = f.anchors; anchors = restAnchors.map(a => a.map(v => v.clone())); figCount = f.count;
+  restAnchors = f.anchors.map(a => a.map(v => Object.assign(new T.Vector3(v.x, v.y, v.z), { bone: v.bone }))); anchors = restAnchors.map(a => a.map(v => v.clone())); figCount = f.count;
   const arr = n => new Array(9).fill(n);
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
       uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Float32Array(4 * Math.ceil(PROP_NAMES.length / 4)) }, uFlex: { value: new Float32Array(32) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
-  fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
+  const figGeo = build(f.geo); fig = new T.Points(figGeo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
   glowMat = figMat.clone(); glowMat.uniforms = figMat.uniforms; glowMat.blending = T.AdditiveBlending; glowMat.uniforms = Object.assign({}, figMat.uniforms, { uGlow: { value: 1 } });
-  glow = new T.Points(f.geo, glowMat); glow.frustumCulled = false; glow.renderOrder = 1; group.add(glow);
-  gearRanges = f.ranges; gearFig = new T.Points(f.gear, figMat); gearGlow = new T.Points(f.gear, glowMat);
+  glow = new T.Points(figGeo, glowMat); glow.frustumCulled = false; glow.renderOrder = 1; group.add(glow);
+  gearRanges = f.ranges; const gearGeo = build(f.gear); gearFig = new T.Points(gearGeo, figMat); gearGlow = new T.Points(gearGeo, glowMat);
   for (const o of [gearFig, gearGlow]) { o.frustumCulled = false; o.renderOrder = o === gearFig ? 2 : 1; o.visible = false; group.add(o); }
   dustMat = new T.ShaderMaterial({ vertexShader: DUST_VS, fragmentShader: DUST_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uPx: { value: Q.px }, uFade: { value: 1 }, uStreak: { value: 0 }, uStar: { value: new T.Color() }, uEmber: { value: new T.Color() } } });
