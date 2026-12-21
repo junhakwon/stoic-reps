@@ -659,6 +659,23 @@ void main() {
   gl_FragColor = vec4(c, 1.);
 }`;
 
+// the floor: a faint pool of light where the figure stands, and soft contact shadows from its feet, hands, hips and
+// chest. A shadow is darkest and tightest at the floor and spreads and fades as its caster rises (uSh: x, z, height, size)
+const FLOOR_VS = `
+varying vec2 vP;
+void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+const FLOOR_FS = `
+uniform vec3 uCol; uniform float uAmt, uFade; uniform vec4 uSh[6];
+varying vec2 vP;
+void main() {
+  float r2 = dot(vP, vP), pool = (exp(-r2 / .55) * .85 + exp(-r2 / 2.4) * .3) * (1. - smoothstep(2.6, 4., r2));
+  float lit = 1.;
+  for (int i = 0; i < 6; i++) {
+    vec4 s = uSh[i]; float h = max(0., s.z), sz = s.w * (1. + h * 2.2), k = .92 * exp(-h * 2.6);
+    vec2 d = vP - s.xy; lit *= 1. - k * exp(-dot(d, d) / (sz * sz));
+  }
+  gl_FragColor = vec4(uCol * pool * lit * uAmt * uFade, 1.);
+}`;
 const DUST_VS = `
 uniform float uTime, uPx, uFade; attribute float aSeed, aKind; uniform float uStreak;
 varying float vA; varying float vK;
@@ -718,6 +735,9 @@ function buildDust(n, ring) {
 }
 
 // ---------- the scene ----------
+let floor, floorMat;
+// what casts a shadow on the floor: [bone, point at rest, size]
+const CASTERS = [["footA", [.13, .05, .05], .085], ["footB", [-.13, .05, .05], .085], ["handA", [.386, .84, .05], .055], ["handB", [-.386, .84, .05], .055], ["root", [0, .93, 0], .2], ["chest", [0, 1.32, 0], .19]];
 let gearFig, gearGlow, gearRanges, restAnchors, cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
 let stage = null, lensEl = null, running = false, visible = false, raf = 0, last = 0, t0 = performance.now();
 let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = () => {}, onBeat = () => {};
@@ -762,6 +782,10 @@ export async function init(canvas, opts = {}) {
   bgMat = new T.ShaderMaterial({ vertexShader: BG_VS, fragmentShader: BG_FS, depthWrite: false, depthTest: false,
     uniforms: { uBg: { value: new T.Color() }, uBg2: { value: new T.Color() }, uAura: { value: new T.Color() }, uRing: { value: new T.Color() }, uCenter: { value: new T.Vector2() },
       uHeartPx: { value: new T.Vector2() }, uRes: { value: new T.Vector2(1, 1) }, uAuraAmt: { value: .5 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uTime: { value: 0 } } });
+  { const g = new T.PlaneGeometry(4, 4, 1, 1); g.rotateX(-Math.PI / 2);
+    floorMat = new T.ShaderMaterial({ vertexShader: FLOOR_VS, fragmentShader: FLOOR_FS, transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending,
+      uniforms: { uCol: { value: new T.Color(.5, .55, .8) }, uAmt: { value: .16 }, uFade: figMat.uniforms.uFade, uSh: { value: new Float32Array(24).map((_, i) => i % 4 === 2 ? 9 : .01) } } });
+    floor = new T.Mesh(g, floorMat); floor.position.y = -CENTER_Y; floor.frustumCulled = false; floor.renderOrder = 0; group.add(floor); }
   const bg = new T.Mesh(new T.PlaneGeometry(2, 2), bgMat); bg.frustumCulled = false; bg.renderOrder = -1; scene.add(bg);
   bindGestures();
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else if (visible) start(); });
@@ -776,6 +800,7 @@ export function update(s) {
   u.uHeat.value[NEUTRAL] = 0; u.uAct.value[NEUTRAL] = .45; u.uDev.value[NEUTRAL] = .6;
   const P = s.pal, col = (c, a) => c.setRGB(a[0], a[1], a[2]);
   col(u.uCalm.value, P.calm); col(u.uEmber.value, P.ember); col(u.uHot.value, P.hot); col(u.uDormant.value, P.dormant);
+  if (floorMat) col(floorMat.uniforms.uCol.value, P.calm);
   col(bgMat.uniforms.uBg.value, P.bg); col(bgMat.uniforms.uBg2.value, P.bg2); col(dustMat.uniforms.uStar.value, P.star); col(dustMat.uniforms.uEmber.value, P.ember);
   const fat = REG.reduce((t, m) => t + s.heat[m], 0) / REG.length;
   bgMat.uniforms.uAura.value.setRGB(...P.calm.map((x, i) => x + (P.ember[i] - x) * Math.min(1, fat * 2)));
@@ -889,7 +914,9 @@ function frame(now) {
   group.rotation.set(view.tilt, view.rot, 0);
   group.position.y = Math.sin(t * .5) * .025;   // it floats
   // the camera frames the figure in the middle of the Core area as it scrolls; while logging, it frames the focused muscles
-  const h = innerHeight, cy = rect ? rect.top + rect.height * .5 : h / 2;
+  // (on the bare Train screen the stage is the whole screen with Begin over its foot: the figure stands a little higher,
+  // so its feet and the floor under them stay in view above the button)
+  const h = innerHeight, fr = document.documentElement.classList.contains("bare") ? .32 : .5, cy = rect ? rect.top + rect.height * fr : h * fr;
   cam.position.set(0, 0, view.dist); cam.lookAt(0, 0, 0);
   if (focus) {
     cam.clearViewOffset(); cam.updateProjectionMatrix(); group.rotation.set(view.tilt, view.rot, 0); group.updateMatrixWorld();
@@ -988,6 +1015,10 @@ function moveFrame(now, dt) {
     act.cx = (act.cx || 0) + (at[0] * .7 - (act.cx || 0)) * k; act.cz = (act.cz || 0) + (at[2] * .7 - (act.cz || 0)) * k;
     if (act.cx || act.cz) M.forEach(m => { m[12] -= act.cx; m[14] -= act.cz; }); }
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
+  // the floor stays put under the camera's follow, and each caster's shadow lands straight below it
+  if (floor) { floor.position.x = -(act.cx || 0); floor.position.z = -(act.cz || 0);
+    const sh = floorMat.uniforms.uSh.value;
+    CASTERS.forEach(([b, pt, sz], i) => { const w = boneApply(M[BONE[b]], [pt[0], pt[1] - CENTER_Y, pt[2]]); sh.set([w[0] - floor.position.x, w[2] - floor.position.z, w[1] + CENTER_Y - .03, sz], i * 4); }); }
   { // each action's state right now (-1 stretched .. 0 rest .. 1 shortened), from the joints' angles
     const F = u.uFlex.value, cl = (x, lo = -1) => Math.max(lo, Math.min(1, x)), g = (n, side) => { const r = pose[n] || [0, 0, 0]; return side ? r : [r[0], -r[1], -r[2]]; };
     const T0 = pose.torso || [0, 0, 0], set = (name, A, Bv) => { const i = ACTS.indexOf(name); F[1 + 2 * i] = A; F[2 + 2 * i] = Bv; };
@@ -1153,6 +1184,7 @@ function applyQ() {
   R.setPixelRatio(Q.px); size(); figMat.uniforms.uPx.value = Q.px; dustMat.uniforms.uPx.value = Q.px; cineMat.uniforms.uPx.value = Q.px;
   fig.geometry.setDrawRange(0, Math.round(figCount * [1, 1, .75, .55][Q.level]));
   glow.visible = Q.level < 3;   // the lightest setting drops the haze
+  if (floor) floor.visible = Q.level < 3;   // and the floor
 }
 
 // ---------- the data lens: exact numbers pinned to each muscle ----------

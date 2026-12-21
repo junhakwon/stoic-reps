@@ -934,6 +934,29 @@ function runsProgress() {
 // ---------- screens ----------
 let tab = "home", progEx = "pullup";
 const LOOKS = { void: { name: "Void", theme: "dark", color: "#050507" }, gotham: { name: "Gotham", theme: "dark", color: "#0b0822" }, marble: { name: "Marble", theme: "light", color: "#ece6da" }, classic: { name: "Classic", theme: null, color: "#111214" } };
+let chartSeq = 0, shownTab = null;
+// the compact title bar: shows once the screen's big title has scrolled up under the status bar
+function topbarSync() {
+  const h1 = tab !== "home" && document.querySelector("#view > h1"), on = !!h1 && h1.getBoundingClientRect().bottom < 8;
+  document.documentElement.classList.toggle("topbar-on", on);
+  if (h1) { const b = document.querySelector("#topbar b"); if (b && b.textContent !== h1.textContent) b.textContent = h1.textContent; }
+}
+let topbarQ = false;
+addEventListener("scroll", () => { if (!topbarQ) { topbarQ = true; requestAnimationFrame(() => { topbarQ = false; topbarSync(); }); } }, { passive: true });
+// Progress's big numbers count up as you arrive (eased, in their own format: 2,502 · 74.9 · 61)
+function countUp(root) {
+  if (reduceMotion()) return;
+  root.querySelectorAll(".ph-cell b").forEach((b, k) => {
+    const txt = b.textContent, m = txt.match(/^([\d,]*\.?\d+)(.*)$/); if (!m) return;
+    const target = parseFloat(m[1].replace(/,/g, "")), dec = (m[1].split(".")[1] || "").length, comma = m[1].includes(",");
+    if (!(target > 0)) return;
+    const fmt = v => (comma ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec)) + m[2];
+    const t0 = performance.now() + k * 60, dur = 900;
+    const step = now => { if (!b.isConnected) return; const q = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - q, 4);
+      b.textContent = q < 1 ? fmt(+(target * e).toFixed(dec)) : txt; if (q < 1) requestAnimationFrame(step); };
+    b.textContent = fmt(0); requestAnimationFrame(step);
+  });
+}
 function render() {
   memoBox.clear();
   // the look (Gotham, Marble or Classic) sets the whole visual style; Classic keeps its own dark/light switch
@@ -947,6 +970,8 @@ function render() {
     if (cards[i]) { car.style.scrollBehavior = "auto"; car.scrollLeft = cards[i].offsetLeft - cards[0].offsetLeft; car.style.scrollBehavior = ""; } }
   const hc = $("#hcar"); if (hc) { hc.style.scrollBehavior = "auto"; hc.scrollLeft = (+hc.dataset.at || 0) * hc.clientWidth; hc.style.scrollBehavior = ""; }
   syncCore();
+  if (tab === "progress" && shownTab !== "progress") countUp($("#view"));
+  shownTab = tab; topbarSync();
 }
 
 // ---------- Living Core (core/core.js): Train's home is a 3D figure of your training in deep space ----------
@@ -2325,16 +2350,26 @@ function lineChart(points, opts = {}) {      // points: [{ x: label, y, tag }]
   const ys = points.map(p => p.y), lo = opts.tight ? Math.floor(Math.min(...ys) - 1) : Math.floor(Math.min(...ys) * 0.9), hi = opts.tight ? Math.ceil(Math.max(...ys) + 1) : Math.ceil(Math.max(...ys) * 1.05) || 1;
   const x = i => P.l + (points.length === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (points.length - 1));
   const y = v => P.t + (H - P.t - P.b) * (1 - (v - lo) / Math.max(1, hi - lo));
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join("");
-  const dots = points.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.y).toFixed(1)}" r="3.5" fill="var(--accent)"/>`).join("");
-  const lastP = points[points.length - 1];
+  // a smooth line that never overshoots a point (monotone cubic), a soft fill under it, the latest point ringed
+  const X = points.map((_, i) => x(i)), Y = points.map(p => y(p.y)), n = points.length;
+  const sl = X.slice(1).map((_, i) => (Y[i + 1] - Y[i]) / Math.max(1e-6, X[i + 1] - X[i]));
+  const tg = Y.map((_, i) => i === 0 ? sl[0] || 0 : i === n - 1 ? sl[n - 2] || 0 : sl[i - 1] * sl[i] <= 0 ? 0 : 3 * (sl[i - 1] + sl[i]) / (2 * sl[i] / sl[i - 1] + sl[i - 1] / sl[i] + 3) * 1 || 0);
+  let path = `M${X[0].toFixed(1)},${Y[0].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) { const h = (X[i + 1] - X[i]) / 3; path += `C${(X[i] + h).toFixed(1)},${(Y[i] + tg[i] * h).toFixed(1)} ${(X[i + 1] - h).toFixed(1)},${(Y[i + 1] - tg[i + 1] * h).toFixed(1)} ${X[i + 1].toFixed(1)},${Y[i + 1].toFixed(1)}`; }
+  const gid = "cg" + (++chartSeq), base = y(lo).toFixed(1), area = n > 1 ? `<path d="${path}L${X[n - 1].toFixed(1)},${base}L${X[0].toFixed(1)},${base}Z" fill="url(#${gid})"/>` : "";
+  const dots = points.map((p, i) => i === n - 1 ? "" : `<circle cx="${X[i].toFixed(1)}" cy="${Y[i].toFixed(1)}" r="${n > 24 ? 1.6 : 2.6}" fill="var(--accent)" opacity=".75"/>`).join("")
+    + `<circle cx="${X[n - 1].toFixed(1)}" cy="${Y[n - 1].toFixed(1)}" r="9" fill="var(--accent)" opacity=".18"/><circle cx="${X[n - 1].toFixed(1)}" cy="${Y[n - 1].toFixed(1)}" r="4.5" fill="var(--accent)" stroke="var(--bg)" stroke-width="2"/>`;
+  const lastP = points[n - 1];
+  // (the latest value sits on the side of its point the line doesn't come from)
+  const below = n > 1 && Y[n - 2] < Y[n - 1] && Y[n - 1] + 22 < H - P.b + 6, ly = below ? Y[n - 1] + 21 : Math.max(12, Y[n - 1] - 13);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "chart")}">
     <line x1="${P.l}" x2="${W - P.r}" y1="${y(hi)}" y2="${y(hi)}" stroke="var(--line)"/><line x1="${P.l}" x2="${W - P.r}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>
     <text x="2" y="${y(hi) + 4}" font-size="11" fill="var(--muted)">${hi}</text><text x="2" y="${y(lo) + 4}" font-size="11" fill="var(--muted)">${lo}</text>
-    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>${dots}
+    <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    ${area}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}
     <text x="${P.l}" y="${H - 4}" font-size="11" fill="var(--muted)">${esc(points[0].x)}</text>
     <text x="${W - P.r}" y="${H - 4}" font-size="11" fill="var(--muted)" text-anchor="end">${esc(lastP.x)}</text>
-    <text x="${Math.min(W - P.r, x(points.length - 1))}" y="${y(lastP.y) - 8}" font-size="12" font-weight="700" fill="var(--text)" text-anchor="end">${esc(lastP.tag || lastP.y)}</text></svg>`;
+    <text x="${Math.min(W - P.r, X[n - 1] - 6)}" y="${ly.toFixed(1)}" font-size="13" font-weight="800" fill="var(--text)" text-anchor="end" stroke="var(--bg)" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(lastP.tag || lastP.y)}</text></svg>`;
 }
 function barChart(bars, label = "weekly reps") {          // [{ x, y }]
   const W = 340, H = 150, P = { l: 6, r: 6, t: 18, b: 22 }, max = Math.max(1, ...bars.map(b => b.y));

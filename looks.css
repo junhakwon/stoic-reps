@@ -323,3 +323,21 @@ html[data-look="void"].core-mode .tabs { background: linear-gradient(transparent
 [data-look="void"] .pr-card { text-align: left; padding: 8px 0 4px; }
 [data-look="void"] .pr-card h2 { font-size: clamp(48px, 15vw, 76px); font-weight: 900; letter-spacing: -.045em; line-height: .92; margin: 6px 0 12px; }
 [data-look="void"] .pr-card p { font-size: 18px; opacity: .85; }
+
+/* ---------- polish (v81): solid sticky bars, a compact title on scroll, softer carousel edges ---------- */
+/* the section switchers stay readable over what scrolls under them */
+[data-look="void"] .ptabs, [data-look="void"] .dock { background: var(--bg); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+[data-look="void"] .ptabs::after, [data-look="void"] .dock::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+.ptabs, .dock { transition: top .25s cubic-bezier(.2, .8, .2, 1); }
+html.topbar-on .ptabs, html.topbar-on .dock { top: calc(env(safe-area-inset-top) + 44px); }
+/* a compact title once the big one scrolls away, like the iPhone's own apps */
+.topbar { position: fixed; left: 0; right: 0; top: 0; z-index: 3; height: calc(env(safe-area-inset-top) + 44px); padding-top: env(safe-area-inset-top);
+  display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transform: translateY(-6px);
+  background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px);
+  box-shadow: 0 1px 0 var(--line); transition: opacity .2s, transform .25s cubic-bezier(.2, .8, .2, 1); }
+.topbar b { font: 800 17px/1 var(--display, inherit); letter-spacing: .01em; color: var(--text); }
+html.topbar-on .topbar { opacity: 1; transform: none; }
+html.bare .topbar, html.core-log .topbar { display: none; }
+/* the next workout card fades out at the edge instead of being cut off */
+.wcar { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.chart { overflow: visible; }

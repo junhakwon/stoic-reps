@@ -16,6 +16,14 @@ background, and the page reloads into it when nothing is open (no set being logg
 The 3D figure's ~110k particles are built once and kept on the device (keyed by a fingerprint of everything that shapes
 them), so later launches skip the build: about 0.9 s to a live figure instead of 3.4 s under 4× CPU throttling.
 
+The figure stands on a floor: a faint pool of light in the look's colour, with soft contact shadows under its feet,
+hands, hips and chest that are tight and dark at the floor and spread and fade as each lifts (a jump leaves the floor
+under it). On the bare Train screen the figure is framed higher so its feet and the floor clear the Begin button.
+Charts draw a smooth line that never overshoots a point, a soft fill under it and a ringed latest point, with the
+latest value set clear of the line. Progress's big numbers count up as you arrive. Scrolling a screen past its big
+title brings in a compact blurred title bar, the sticky section switchers sit on a solid background, and the workout
+carousel fades at its edge instead of cutting the next card off.
+
 Quotes are checked word for word against public-domain translations: Marcus Aurelius and Epictetus (tr. George Long),
 Seneca (tr. Richard M. Gummere). About 40% of quotes are in the Stoic spirit instead: the Dark Knight trilogy, Rocky, Roosevelt,
 Invictus, Kipling, Shakespeare, Frankl and others (see quotes.js for sources).
