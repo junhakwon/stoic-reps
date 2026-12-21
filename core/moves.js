@@ -1,5 +1,5 @@
 // Moves: a light skeleton for the Living Core's particle figure and the sport routines it plays when left alone
-// (baseball, golf, track, swimming, javelin, boxing, soccer, football, tennis, stretches, pull-ups, squats). Pure math, no three.js: core.js turns the matrices
+// (fifty sports, from baseball and basketball to the high jump; core/sports.js holds most of them), stretches, pull-ups, squats. Pure math, no three.js: core.js turns the matrices
 // into a shader uniform, and tests/moves.test.mjs checks the poses.
 //
 // Angles are radians in each bone's own frame, Euler order XYZ (z first). The figure faces +z; side A is +x.
@@ -11,6 +11,8 @@
 //   ball:           a free object (soccer ball, thrown javelin, football, tennis ball): "ballAt" places it, its
 //                   rotation spins it; or a move's hops fly it on real arcs
 // Channels named "~prop" in a key set how much a prop shows (carried forward until the next key that sets it).
+
+import { sportMoves, SPORT_PROPS } from "./sports.js";
 
 export const BONES = [
   { n: "root", p: -1, at: [0, .93, 0] },
@@ -36,6 +38,7 @@ export const BONES = [
   { n: "handB", p: 6, at: [-.375, .885, .045], jr: .045 },
   { n: "footA", p: 9, at: [.125, .085, -.01], jr: .06 },
   { n: "footB", p: 10, at: [-.125, .085, -.01], jr: .06 },
+  { n: "tool", p: -1, at: [0, 0, 0] },        // free: a two-handed tool (a hockey stick, a paddle, a cue), set from where both hands are
 ];
 // the head hangs from the neck and the arms from the shoulder girdle
 BONES[2].p = 15; BONES[3].p = 16; BONES[4].p = 17;
@@ -43,7 +46,7 @@ export const BONE = Object.fromEntries(BONES.map((b, i) => [b.n, i]));
 export const HEEL = { A: [.125, .015, -.05], B: [-.125, .015, -.05] }, TOE = { A: [.135, .015, .15], B: [-.135, .015, .15] };
 export const HAND_A = [.386, .84, .05], HAND_B = [-.386, .84, .05], FOOT_A = [.13, .04, .08], FOOT_B = [-.13, .04, .08];
 // the props (core.js builds their particles); index = id in the shader
-export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water", "barbell", "bbsq"];
+export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water", "barbell", "bbsq", ...SPORT_PROPS];
 export const PROP = Object.fromEntries(PROPS.map((n, i) => [n, i]));
 // skin blending: each joint softens over this radius, so a bent elbow or knee stays one continuous shape
 export const JOINT_R = .085;
@@ -113,8 +116,9 @@ function feet(p, m, airK) {
   if (m.air) { p.footA = pointed.slice(); p.footB = mirror(pointed); return; }
   const M = matrices(p);
   for (const sd of ["A", "B"]) {
+    // (a planted foot keeps the body's heading; the shin's own heading flips once the shin tips past level)
     const Ms = M[BONE["shin" + sd]], fb = BONE["foot" + sd], ankle = apply(Ms, BONES[fb].at);
-    const psi = Math.atan2(Ms[8], Ms[10]), cp = Math.cos(psi), sp = Math.sin(psi);
+    const R = M[BONE.root], psi = Math.atan2(R[8], R[10]), cp = Math.cos(psi), sp = Math.sin(psi);
     const c = [[Ms[0], Ms[1], Ms[2]], [Ms[4], Ms[5], Ms[6]], [Ms[8], Ms[9], Ms[10]]], w = [[cp, 0, -sp], [0, 1, 0], [sp, 0, cp]];
     const L = [0, 1, 2].map(i => [0, 1, 2].map(j => c[i][0] * w[j][0] + c[i][1] * w[j][1] + c[i][2] * w[j][2]));
     const flat = eulerXYZ(L), pw = 1 - sm((ankle[1] - BONES[fb].at[1] - .02) / .3), air = sd === "A" ? pointed : mirror(pointed);
@@ -417,6 +421,8 @@ export const MOVES = [
   { name: "soccer", face: .55, ...soccerMove() },
   { name: "football", face: 1.3, dist: 5.6, ...footballMove() },
   { name: "tennis", props: ["racket"], face: .25, ...tennisMove() },
+  ...sportMoves({ P, sym, B, hips, R0, add, where, mirrorPose, bob, lean, HAND_A, HAND_B, FOOT_A, FOOT_B, HEEL, TOE, BONE, dirV, matrices, enrich, apply,
+    RUN_A, RUN_B, RUN_MID_AB, RUN_MID_BA, GUARD, BOX }),
 ];
 export const duration = m => m.keys[m.keys.length - 1][0];
 
@@ -463,18 +469,35 @@ function dirV(sp, up, side) { return [sp * Math.cos(up) * Math.sin(side), sp * M
 const G = 9.81;
 function throwAt(m, t) {
   const T = m.throw, M = matrices(poseAt(m, T.t0, 1, true));
-  const x0 = T._x0 || (T._x0 = apply(M[BONE.prop], add(HAND_A, T.grip))), v = T.v;
+  const x0 = T._x0 || (T._x0 = add(apply(M[BONE[T.bone || "prop"]], T.pt || add(HAND_A, T.grip)), T.off || [0, 0, 0])), v = T.v;
   const land = T._land || (T._land = (v[1] + Math.sqrt(v[1] * v[1] + 2 * G * (x0[1] - .05))) / G);
   const s = Math.max(0, Math.min(land, t - T.t0)), vy = v[1] - G * s, sp = Math.hypot(v[0], vy, v[2]);
   const pos = [x0[0] + v[0] * s, x0[1] + v[1] * s - G * s * s / 2, x0[2] + v[2] * s];
   const y = Math.asin(v[0] / sp), x = Math.atan2(-vy, v[2]);
   return { pos, rot: [x, y, (T.spin || 0) * s] };
 }
+// a hop's end can be a point on a bone ({ bone, pt, off }: pt in rest coordinates, then off added in the world): it's
+// where that point really is at that moment of the move (the smoothed pose, not the key), worked out once
+function spot(m, e, t) {
+  if (Array.isArray(e)) return e;
+  const c = e._c || (e._c = {}), k = t.toFixed(4);
+  return c[k] || (c[k] = add(apply(matrices(poseAt(m, t, 1, true))[BONE[e.bone]], e.pt), e.off || [0, 0, 0]));
+}
+// a two-handed tool rides the "tool" bone: its origin at hand A's grip, its x axis from hand B's grip to hand A's,
+// its z axis toward the body's front (rolled about x by tool.roll)
+function toolAt(m, p) {
+  const M = matrices(p), T = m.tool, a = apply(M[BONE.handA], T.a || HAND_A), b = apply(M[BONE.handB], T.b || HAND_B);
+  const n = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, x = n(a.map((v, i) => v - b[i]));
+  const f = [M[0][8], M[0][9], M[0][10]], d = f[0] * x[0] + f[1] * x[1] + f[2] * x[2];
+  let z = n(f.map((v, i) => v - d * x[i])), y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  if (T.roll) { const c = Math.cos(T.roll), s = Math.sin(T.roll), y2 = y.map((v, i) => c * v + s * z[i]); z = z.map((v, i) => c * v - s * y[i]); y = y2; }
+  p.tool = eulerXYZ([0, 1, 2].map(r => [x[r], y[r], z[r]])); p.toolAt = a;
+}
 // where the ball is: on a hop it flies a real arc (straight across, a parabola up and down)
 function ballAt(m, t) {
   const H = m.hops; if (!H) return null;
   let h = H[0]; for (const x of H) if (t >= x[0]) h = x;
-  const [t0, a, t1, b, ht] = h, k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  const [t0, a0, t1, b0, ht] = h, k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0))), a = spot(m, a0, t0), b = spot(m, b0, t1);
   const lift = Math.max(a[1], b[1]) + ht - (a[1] + b[1]) / 2;   // the arc tops out ht above the higher end
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + (ht ? 4 * lift * k * (1 - k) : 0), a[2] + (b[2] - a[2]) * k];
 }
@@ -512,10 +535,15 @@ export function poseAt(m, t, amt = 1, noBall = false) {
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
   if (m.aim) aimProp(m, t, p);
-  if (m.throw && !noBall) { const f = throwAt(m, t); p.ballAt = f.pos; p.ball = f.rot; }
-  const b = ballAt(m, t); if (b) p.ballAt = b;
-  if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
-  if (amt !== 1) for (const n in p) if (n !== "ballAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
+  if (m.tool) toolAt(m, p);
+  if (!noBall) {
+    // the ball: on its hops, riding a hand while held, then thrown (a throw takes over from its release on)
+    const b = ballAt(m, t); if (b) p.ballAt = b;
+    if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
+    if (m.hold) for (const [t0, t1, bone, pt, off] of m.hold) if (t >= t0 && t <= t1) p.ballAt = add(apply(matrices(p)[BONE[bone]], pt), off || [0, 0, 0]);
+    if (m.throw && (!(m.hops || m.hold) || t >= m.throw.t0)) { const f = throwAt(m, t); p.ballAt = f.pos; if (!m._spin || m.throw.spin != null) p.ball = f.rot; }
+  }
+  if (amt !== 1) for (const n in p) if (n !== "ballAt" && n !== "toolAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
   return p;
 }
 // a held prop that keeps its own line in space (the javelin): turn the wrist so the prop's long axis (+z) points along

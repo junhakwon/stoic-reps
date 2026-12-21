@@ -5,6 +5,7 @@
 import * as T from "../vendor/three-core.min.js";
 import { buildTunnel } from "./dive.js";
 import { buildSky } from "./sky.js";
+import { sportGear } from "./gear.js";
 import { BONE, BONES, HAND_A, HAND_B, PROP, PROPS as PROP_NAMES, JOINT_R, joints, MOVES, matrices, poseAt, visAt, duration, apply as boneApply } from "./moves.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
@@ -211,7 +212,7 @@ const SKIN = [
 const H = HAND_A, at = (dx, dy, dz) => [H[0] + dx, H[1] + dy, H[2] + dz], atB = (dx, dy, dz) => [HAND_B[0] + dx, HAND_B[1] + dy, HAND_B[2] + dz];
 // ---------- the sports' gear, modelled on the real things ----------
 // tints (a prop's colour): 0 the figure's light, 1 ember red, 2 calm blue, 3 white, 4 steel, 5 leather brown,
-// 6 optic yellow, 7 ash wood, 8 bumper-plate blue, 9 near-black
+// 6 optic yellow, 7 ash wood, 8 bumper-plate blue, 9 near-black, 10 basketball orange, 11 green, 12 gold, 13 red
 const off3 = (c, d) => c.map((v, i) => v + d[i]), dist3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 // a solid of revolution along a->b with radius profile [[t, r], ...], and a run of thin tubes through points
 const lathe = (a, b, prof, o) => ({ a, b, loft: prof.map(([t, r]) => [t, r, r, 0]), ...o });
@@ -309,6 +310,7 @@ const PROP_GEO = [
   ...barbell([0, 1.5, -.12], "bbsq", "chest"),
   { disk: [0, 1.03, -.05], R: [.8, 1.5], plane: "xz", prop: "water", bn: "world", n: 1600, alpha: .3, tint: 2 },
 ];
+PROP_GEO.push(...sportGear({ lathe, chain, off3, dist3, S2, at, atB, football, barbell, racket, tennisSeam }));
 const HEART = new T.Vector3(.06, 1.38, .07);
 const CENTER_Y = 1.0;
 
@@ -418,6 +420,11 @@ function buildFigure(total) {
         if (p.plane === "xy") { v.set(c[0] + u, c[1] + w, c[2]); q.set(0, 0, 1); }
         else if (p.plane === "xz") { v.set(c[0] + u, c[1] + (Math.random() - .5) * .01, c[2] + w); q.set(0, 1, 0); }
         else { v.set(c[0] + (Math.random() - .5) * .012, c[1] + w, c[2] + u); q.set(0, Math.sin(th), Math.cos(th)); }
+      } else if (p.rect) {   // a flat rectangle (a table, a mat, a wall): half-sizes R across its plane (xz unless said)
+        const c = p.rect, u = (Math.random() * 2 - 1) * p.R[0], w = (Math.random() * 2 - 1) * p.R[1];
+        if (p.plane === "xy") { v.set(c[0] + u, c[1] + w, c[2]); q.set(0, 0, 1); }
+        else if (p.plane === "yz") { v.set(c[0], c[1] + w, c[2] + u); q.set(1, 0, 0); }
+        else { v.set(c[0] + u, c[1], c[2] + w); q.set(0, 1, 0); }
       } else if (p.e) {
         const ss = p.skin ? 1 : s;
         v.set(p.e[0] + d.x * p.r[0] * ss, p.e[1] + d.y * p.r[1] * ss, p.e[2] + d.z * p.r[2] * ss);
@@ -499,10 +506,11 @@ function build(pos, dir, fibs, reg, tier, seed, breath, dens, bone, bone2, wgt, 
 }
 
 const FIG_VS = `
-#define NPROP ${PROP_NAMES.length}
+#define NPROP4 ${Math.ceil(PROP_NAMES.length / 4)}
 #define NBONE ${BONES.length}
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uPropV[NPROP], uFlex[30];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uFlex[30];
+uniform vec4 uPropV[NPROP4];   // each prop's visibility, four to a vec4 (fifty sports' gear stays inside the uniform budget)
 uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
 attribute vec3 aDir, aFib; attribute float aReg, aTier, aSeed, aBreath, aDensAO, aBone, aJoint, aProp, aSkin, aFlex;
@@ -510,7 +518,8 @@ varying vec3 vCol; varying float vA;
 // a prop's colour by its tint (see PROP_GEO)
 vec3 propCol(float t) {
   return t < .5 ? mix(uCalm, uHot, .75) : t < 1.5 ? uEmber : t < 2.5 ? uCalm : t < 3.5 ? vec3(1.) : t < 4.5 ? vec3(.74, .8, .9)
-    : t < 5.5 ? vec3(.72, .36, .15) : t < 6.5 ? vec3(.86, 1., .22) : t < 7.5 ? vec3(.92, .74, .48) : t < 8.5 ? vec3(.2, .45, 1.) : vec3(.2, .21, .24);
+    : t < 5.5 ? vec3(.72, .36, .15) : t < 6.5 ? vec3(.86, 1., .22) : t < 7.5 ? vec3(.92, .74, .48) : t < 8.5 ? vec3(.2, .45, 1.) : t < 9.5 ? vec3(.2, .21, .24)
+    : t < 10.5 ? vec3(1., .45, .1) : t < 11.5 ? vec3(.25, .85, .35) : t < 12.5 ? vec3(1., .78, .15) : vec3(.95, .15, .2);
 }
 void main() {
   float aDens = floor(aDensAO) / 1000., aAO = fract(aDensAO), aBone2 = floor(aJoint), aW = fract(aJoint);
@@ -519,7 +528,8 @@ void main() {
   // development: most points always show (the body reads whole); the rest appear as the muscle develops
   float show = step(aTier, .7 + .3 * dev);
   // props (bat, club, ball…) show only during their move
-  float pv = aProp > .5 ? uPropV[int(aProp + .5)] : 1.;
+  int pi = int(aProp + .5), pq = pi / 4; vec4 pq4 = uPropV[pq];
+  float pv = aProp > .5 ? dot(pq4, vec4(equal(vec4(float(pi - pq * 4)), vec4(0., 1., 2., 3.)))) : 1.;
   if (aProp > .5) show = step(.02, pv);
   // the skeleton: each particle rides its bone, or two near a joint (the idle moves)
   mat4 B = uBone[int(aBone + .5)], B2 = uBone[int(aBone2 + .5)];
@@ -699,7 +709,7 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Array(PROP_NAMES.length).fill(0) }, uFlex: { value: new Array(30).fill(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Float32Array(4 * Math.ceil(PROP_NAMES.length / 4)) }, uFlex: { value: new Array(30).fill(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -938,6 +948,11 @@ function moveFrame(now, dt) {
   }
   follow(pose, dt);
   const M = matrices(pose, CENTER_Y), u = figMat.uniforms;
+  // the camera follows: a move that travels (a lunge, a slide, a run-up) stays in frame, the whole scene easing back
+  // toward the hips (most of the way, a beat behind, so the travel still shows)
+  { const at = pose.at || [0, 0, 0], k = Math.min(1, dt * 2.5);
+    act.cx = (act.cx || 0) + (at[0] * .7 - (act.cx || 0)) * k; act.cz = (act.cz || 0) + (at[2] * .7 - (act.cz || 0)) * k;
+    if (act.cx || act.cz) M.forEach(m => { m[12] -= act.cx; m[14] -= act.cz; }); }
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
   { // each action's state right now (-1 stretched .. 0 rest .. 1 shortened), from the joints' angles
     const F = u.uFlex.value, cl = (x, lo = -1) => Math.max(lo, Math.min(1, x)), g = (n, side) => { const r = pose[n] || [0, 0, 0]; return side ? r : [r[0], -r[1], -r[2]]; };
@@ -958,7 +973,7 @@ function moveFrame(now, dt) {
     F[27] = cl(T0[0] / .9); F[28] = -F[27];
   }
   { const pv = act.m ? visAt(act.m, act.t) : null; let a = Infinity, b = -1;
-    for (let i = 0; i < u.uPropV.value.length; i++) { u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; const r = gearRanges[i]; if (u.uPropV.value[i] > 0 && r) { a = Math.min(a, r[0]); b = Math.max(b, r[0] + r[1]); } }
+    for (let i = 0; i < PROP_NAMES.length; i++) { const v = pv ? pv[i] * act.amt : 0; u.uPropV.value[i] = v; const r = gearRanges[i]; if (v > 0 && r) { a = Math.min(a, r[0]); b = Math.max(b, r[0] + r[1]); } }
     // draw only the span of gear in play (none at all between moves)
     gearFig.visible = b > a; gearGlow.visible = b > a && glow.visible; if (b > a) gearFig.geometry.setDrawRange(a, b - a); }
   // some moves need room (a swimmer lies flat, a javelin flies): the camera eases back for them

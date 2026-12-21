@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BONES, BONE, HAND_A, MOVES, PROP, matrices, poseAt, visAt, duration, apply, mirrorPose } from "../core/moves.js";
-const body = Ms => Ms.filter((_, i) => i !== BONE.ball);   // the ball flies free; the body is what must come home
+const body = Ms => Ms.filter((_, i) => i !== BONE.ball && i !== BONE.tool);   // the ball flies free; the body is what must come home
 
 const near = (a, b, e = 1e-6) => a.every((x, i) => Math.abs(x - b[i]) < e);
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -65,7 +65,7 @@ test("motion is smooth: no joint jumps between frames, and holds stay still", ()
     let prev = null;
     for (let t = 0; t <= duration(m); t += 1 / 60) {
       const p = poseAt(m, t);
-      if (prev) for (const n in p) if (n !== "ballAt" && n !== "ball" && prev[n]) for (let c = 0; c < 3; c++) assert.ok(Math.abs(p[n][c] - prev[n][c]) < .4, `${m.name} ${n} jumps at ${t.toFixed(2)}`);
+      if (prev) for (const n in p) if (n !== "ballAt" && n !== "ball" && n !== "tool" && n !== "toolAt" && prev[n]) for (let c = 0; c < 3; c++) assert.ok(Math.abs(p[n][c] - prev[n][c]) < .4, `${m.name} ${n} jumps at ${t.toFixed(2)}`);
       prev = p;
     }
   }
@@ -78,4 +78,36 @@ test("a mirrored pose swaps the sides", () => {
 });
 test("scaling a pose by 0 is the rest pose", () => {
   for (const m of MOVES) for (const M of body(matrices(poseAt(m, duration(m) / 2, 0)))) assert.ok(near(M, ID, 1e-9));
+});
+test("fifty sports: every one a move of its own, none lost", async () => {
+  const names = MOVES.map(m => m.name), exercises = ["armstretch", "legstretch", "pullup", "squat", "deadlift", "backsquat"];
+  assert.equal(new Set(names).size, names.length);
+  for (const n of ["baseball", "golf", "track", "swimming", "javelin", "boxing", "soccer", "football", "tennis", "basketball"]) assert.ok(names.includes(n), n);
+  assert.ok(names.filter(n => !exercises.includes(n)).length >= 50);
+});
+test("every sport's gear is modelled", async () => {
+  const { SPORT_PROPS } = await import("../core/sports.js"), { sportGear } = await import("../core/gear.js");
+  const chain = (pts, r, o) => pts.slice(1).map((b, i) => ({ a: pts[i], b, r1: r, r2: r, n: 3, ...o }));
+  const g = sportGear({ lathe: (a, b, prof, o) => ({ a, b, loft: prof, ...o }), chain, off3: (c, d) => c.map((v, i) => v + d[i]), S2: f => [f(1), f(-1)], at: (...d) => d, atB: (...d) => d, tennisSeam: () => [[0, 0, 0], [1, 0, 0]] });
+  const have = new Set(g.map(p => p.prop));
+  for (const p of SPORT_PROPS) assert.ok(have.has(p), p);
+  for (const p of g) assert.ok(PROP[p.prop] > 0 && BONE[p.bn] >= 0 && p.n > 0, `${p.prop} ${p.bn}`);
+});
+test("basketball: the dribble meets the floor and the hand, the shot leaves from the shooting hand", () => {
+  const m = MOVES.find(x => x.name === "basketball"), T = m.throw;
+  const floorHits = m.hops.filter(h => Array.isArray(h[3]) && h[3][1] < .13);
+  assert.ok(floorHits.length >= 6);
+  for (const h of floorHits) assert.ok(Math.abs(poseAt(m, h[2]).ballAt[1] - .12) < 1e-6);
+  const M = matrices(poseAt(m, T.t0)), hand = apply(M[BONE.handA], T.pt).map((v, i) => v + T.off[i]);
+  assert.ok(Math.hypot(...poseAt(m, T.t0).ballAt.map((v, i) => v - hand[i])) < 1e-9);
+  assert.ok(poseAt(m, T.t0 + .5).ballAt[1] > poseAt(m, T.t0).ballAt[1] + .5, "it goes up toward the rim");
+});
+test("a two-handed tool runs through both hands (the hockey stick's shaft)", () => {
+  const m = MOVES.find(x => x.name === "ice hockey");
+  for (const t of [1.5, 3.1]) {
+    const M = matrices(poseAt(m, t)), a = apply(M[BONE.handA], HAND_A), b = apply(M[BONE.handB], [-HAND_A[0], HAND_A[1], HAND_A[2]]);
+    const o = apply(M[BONE.tool], [0, 0, 0]), back = apply(M[BONE.tool], [-Math.hypot(...a.map((v, i) => v - b[i])), 0, 0]);
+    assert.ok(Math.hypot(...o.map((v, i) => v - a[i])) < 1e-9 && Math.hypot(...back.map((v, i) => v - b[i])) < 1e-6);
+    assert.ok(apply(M[BONE.tool], [1.08, 0, .14])[1] < .12, "the blade is down at the ice");
+  }
 });
