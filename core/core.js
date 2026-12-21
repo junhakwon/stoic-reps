@@ -74,6 +74,13 @@ const PARTS = [
   ...S2(s => ({ e: [s * .386, .84, .05], r: [.028, .05, .02], reg: NEUTRAL, w: .6, bn: s > 0 ? "foreA" : "foreB" })),
   ...S2(s => ({ e: [s * .13, .04, .05], r: [.038, .028, .085], reg: NEUTRAL, w: .6, bn: s > 0 ? "shinA" : "shinB" })),
 ];
+// veins: [t along the limb, angle around it (0 = out to the side, + toward the front)] paths, lying on the skin
+const VEINS = [
+  { limb: "fore", path: [[.02, 1.4], [.3, 1.2], [.6, .9], [.92, .7]] },          // cephalic, up the thumb side
+  { limb: "fore", path: [[.05, 2.1], [.35, 2.0], [.65, 2.25], [.95, 2.4]] },     // basilic, up the inside
+  { limb: "fore", path: [[.3, 1.2], [.45, 1.6], [.6, 2.05]] },                   // a branch across the front
+  { limb: "arm", path: [[.35, 1.25], [.6, 1.45], [.95, 1.6]] },                   // over the biceps
+];
 // tendons and landmarks: thin bright lines that draw the anatomy's seams (the linea alba and the abs' inscriptions,
 // collarbones, the groin's V, the kneecap tendons, the Achilles, the IT band down the outer thigh)
 const LINES = [
@@ -100,8 +107,8 @@ const LINES = [
 ].map(l => ({ ...l, r1: .0045, r2: .0045, line: true, n: Math.round(160 * Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]) / .2) }));
 // the skin: a faint shell over the whole body. Its points brighten where the surface turns away from you (a rim
 // light), which draws the figure's outline from any angle. Torso: a lofted oval (y, half-width, half-depth, z centre).
-const TORSO_SKIN = [[.86, .165, .105, -.01], [.92, .172, .112, 0], [.98, .158, .106, .006], [1.06, .142, .1, .012], [1.15, .15, .11, .015],
-  [1.25, .17, .12, .012], [1.35, .19, .125, .008], [1.43, .208, .12, 0], [1.49, .218, .108, -.01], [1.53, .195, .094, -.015], [1.57, .14, .08, -.015], [1.6, .075, .062, -.01]];
+const TORSO_SKIN = [[.86, .158, .104, -.01], [.92, .163, .11, 0], [.98, .152, .105, .006], [1.06, .14, .1, .012], [1.15, .152, .112, .015],
+  [1.25, .175, .123, .014], [1.35, .198, .13, .01], [1.43, .22, .126, .002], [1.49, .232, .112, -.01], [1.53, .205, .096, -.015], [1.57, .145, .08, -.015], [1.6, .075, .062, -.01]];
 // limbs, neck and head: lofted through real contours, [t along the bone, half-width, half-depth, forward offset]
 const LOFT = {
   arm: [[0, .075, .07, 0], [.2, .068, .068, 0], [.45, .057, .062, .008], [.75, .05, .054, .004], [1, .045, .042, 0]],
@@ -111,16 +118,25 @@ const LOFT = {
   neck: [[0, .07, .058, -.01], [.35, .055, .054, 0], [1, .05, .052, .008]],
   head: [[0, .03, .035, .045], [.08, .062, .07, .03], [.25, .078, .095, .012], [.55, .09, .107, 0], [.8, .078, .094, -.005], [.95, .046, .055, -.008], [1, .012, .015, -.008]],
 };
+const LIMB_AT = { arm: s => ({ a: [s * .25, 1.47, 0], b: [s * .32, 1.15, 0], loft: LOFT.arm, bn: s > 0 ? "armA" : "armB" }),
+  fore: s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], loft: LOFT.fore, bn: s > 0 ? "foreA" : "foreB" }) };
+const VEIN_PARTS = VEINS.flatMap(vn => S2(s => ({ ...LIMB_AT[vn.limb](s), vein: vn.path, side: s, n: 150 })));
 const SKIN = [
   { torso: TORSO_SKIN, n: 2900 },
   { a: [0, 1.655, 0], b: [0, 1.935, 0], loft: LOFT.head, bn: "head", n: 900 },
   { a: [0, 1.54, -.01], b: [0, 1.7, .005], loft: LOFT.neck, bn: "head", n: 260 },
   ...S2(s => ({ a: [s * .25, 1.47, 0], b: [s * .32, 1.15, 0], loft: LOFT.arm, bn: s > 0 ? "armA" : "armB", n: 480 })),
   ...S2(s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], loft: LOFT.fore, bn: s > 0 ? "foreA" : "foreB", n: 380 })),
-  ...S2(s => ({ e: [s * .386, .84, .05], r: [.033, .058, .026], bn: s > 0 ? "foreA" : "foreB", n: 140 })),
+  // the hand hangs palm-in: a palm, four fingers in a row front to back, the thumb in front
+  ...S2(s => ({ e: [s * .384, .842, .05], r: [.016, .042, .04], bn: s > 0 ? "foreA" : "foreB", n: 150 })),
+  ...S2(s => [.022, .041, .059, .077].map((z, k) => ({ a: [s * .386, .805, z], b: [s * (.384 - .004 * k), [.735, .722, .728, .745][k], z + .002], r1: .0085, r2: .007, bn: s > 0 ? "foreA" : "foreB", n: 45 }))).flat(),
+  ...S2(s => ({ a: [s * .378, .835, .085], b: [s * .37, .79, .108], r1: .01, r2: .008, bn: s > 0 ? "foreA" : "foreB", n: 45 })),
   ...S2(s => ({ a: [s * .1, .92, .005], b: [s * .12, .49, .01], loft: LOFT.thigh, bn: s > 0 ? "thighA" : "thighB", n: 720 })),
   ...S2(s => ({ a: [s * .12, .49, -.005], b: [s * .13, .075, -.005], loft: LOFT.shin, bn: s > 0 ? "shinA" : "shinB", n: 520 })),
-  ...S2(s => ({ e: [s * .13, .04, .05], r: [.045, .034, .095], bn: s > 0 ? "shinA" : "shinB", n: 160 })),
+  // the foot: the heel, the arch running forward, the ball of the foot and five toes
+  ...S2(s => ({ e: [s * .13, .038, -.012], r: [.032, .032, .038], bn: s > 0 ? "shinA" : "shinB", n: 90 })),
+  ...S2(s => ({ a: [s * .13, .045, 0], b: [s * .14, .03, .12], r1: .036, r2: .034, bn: s > 0 ? "shinA" : "shinB", n: 160 })),
+  ...S2(s => [0, 1, 2, 3, 4].map(k => ({ e: [s * (.112 + k * .013), .018, .158 - k * .008], r: [k ? .0065 : .009, .008, .013], bn: s > 0 ? "shinA" : "shinB", n: 22 }))).flat(),
 ];
 // things the figure holds, hits or hangs from during its idle moves (core/moves.js). Hand-held ones ride the "prop"
 // bone (hand A, the wrist); thrown and kicked ones ride the free "ball" bone, modelled around the origin.
@@ -151,19 +167,22 @@ const PROP_GEO = [
 const HEART = new T.Vector3(.06, 1.38, .07);
 const CENTER_Y = 1.0;
 
+// the arms and calves are slender: give their muscles more points so they read as solid, not hollow
+PARTS.forEach(p => { if (p.reg === 3 || p.reg === 4) p.w = 2.3; else if (p.reg === 7) p.w = 1.9; });
 const JNT = joints(), smooth01 = x => x * x * (3 - 2 * x);
 function buildFigure(total) {
   const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   // share the muscles' particles by volume (a spindle is about half a cylinder)
   const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : .5 * 3.14 * p.r * p.r * (p.fw || 1) * (p.fd || 1) * len(p.sp[0], p.sp[1]));
   const wt = PARTS.map((p, i) => Math.pow(vol[i], .72) * (p.w || 1.25)), sum = wt.reduce((a, b) => a + b, 0);
-  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], bone2 = [], wgt = [], prop = [], skin = [], ao = []; const anchors = REG.map(() => []);
+  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], bone2 = [], wgt = [], prop = [], skin = [], ao = [], flex = []; const anchors = REG.map(() => []);
   // how crowded each part is (particles per volume, relative to the median): crowded parts get dimmer points so heat,
   // not part size, decides how bright a region looks
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
   const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3(), U = new T.Vector3(), W = new T.Vector3();
   const all = [...PARTS.map((p, i) => ({ p, n: Math.round(total * wt[i] / sum), dn: Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))) })),
-    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: Math.round(p.n * 1.4), dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
+    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: Math.round(p.n * 1.4), dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })),
+    ...VEIN_PARTS.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
   for (const { p, n, dn } of all) {
     if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
     // a spindle's frame: its axis, and two directions across it (u faces out of the body where it can)
@@ -177,7 +196,7 @@ function buildFigure(total) {
     for (let k = 0; k < n; k++) {
       const shell = Math.random() < .78, s = shell ? .84 + .16 * Math.random() : Math.cbrt(Math.random()) * .84;
       d.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize();
-      let bn = p.bn, rrv = 1;
+      let bn = p.bn, rrv = 1, bw = 0;
       if (p.torso) {   // the torso's skin, lofted through its outline
         const T0 = p.torso, y = T0[0][0] + Math.random() * (T0[T0.length - 1][0] - T0[0][0]), th = Math.random() * 6.2832;
         let m = 0; while (m < T0.length - 2 && y > T0[m + 1][0]) m++;
@@ -189,8 +208,15 @@ function buildFigure(total) {
         U.set(0, 0, 1).cross(ax); if (U.lengthSq() < 1e-6) U.set(1, 0, 0); U.normalize(); W.crossVectors(ax, U).normalize(); if (W.z < 0) W.negate();
         const at = t => { let m = 0; while (m < Lp.length - 2 && t > Lp[m + 1][0]) m++; const f = (t - Lp[m][0]) / (Lp[m + 1][0] - Lp[m][0]); return [1, 2, 3].map(c => Lp[m][c] + (Lp[m + 1][c] - Lp[m][c]) * f); };
         const rmax = Math.max(...Lp.map(x => Math.max(x[1], x[2])));
-        let t, sec; do { t = Math.random(); sec = at(t); } while (Math.random() > (sec[0] + sec[1]) / (2 * rmax));
-        const th = Math.random() * 6.2832, c = Math.cos(th), sn = Math.sin(th);
+        let t, sec, th;
+        if (p.vein) {   // along the vein's path, wandering a little, just above the skin
+          const P0 = p.vein, u = Math.random() * (P0.length - 1), k = Math.min(P0.length - 2, Math.floor(u)), f = u - k;
+          t = P0[k][0] + (P0[k + 1][0] - P0[k][0]) * f; sec = at(t).map((x, i) => i < 2 ? x + .003 : x);
+          const ang = P0[k][1] + (P0[k + 1][1] - P0[k][1]) * f + .06 * Math.sin(t * 40 + P0.length);
+          th = p.side > 0 ? -ang : Math.PI + ang;   // measured from the outside, toward the front, mirrored on side B
+          if (W.z < 0) th = -th;
+        } else { do { t = Math.random(); sec = at(t); } while (Math.random() > (sec[0] + sec[1]) / (2 * rmax)); th = Math.random() * 6.2832; }
+        const c = Math.cos(th), sn = Math.sin(th);
         v.set(A[0], A[1], A[2]).addScaledVector(ax, t * LL).addScaledVector(U, c * sec[0]).addScaledVector(W, sn * sec[1] + sec[2]);
         q.copy(U).multiplyScalar(c / sec[0]).addScaledVector(W, sn / sec[1]).normalize();
       } else if (p.sp) {   // a muscle belly: most points on its fibres, the rest filling it
@@ -199,7 +225,7 @@ function buildFigure(total) {
         let ph, rr;
         if (Math.random() < .8) { const st = strands[(Math.random() * strands.length) | 0]; ph = st.ph + (Math.random() - .5) * .05; rr = st.rr; }
         else { ph = Math.random() * 6.2832; rr = Math.random() < .8 ? .88 + .12 * Math.random() : Math.sqrt(Math.random()) * .88; }
-        rrv = rr; const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
+        rrv = rr; bw = rr * prof(t); const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
         v.set(a[0] + ax.x * t * L, a[1] + ax.y * t * L, a[2] + ax.z * t * L).addScaledVector(U, cu * rr).addScaledVector(W, cw * rr);
         q.copy(U).multiplyScalar(Math.cos(ph)).addScaledVector(W, Math.sin(ph)).normalize();
       } else if (p.ring || p.disk) {   // a racket's frame (an oval in its y-z plane) or a flat oval: its strings, the water
@@ -227,18 +253,28 @@ function buildFigure(total) {
         const dd = Math.hypot(v.x - j.at[0], v.y - j.at[1], v.z - j.at[2]); if (dd >= JOINT_R) continue;
         const ww = .5 * (1 - smooth01(dd / JOINT_R)); if (ww > w) { w = ww; b2 = other; }
       }
-      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin || p.line ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : p.line ? 2 : 0);
+      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin || p.line || p.vein ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : p.line ? 2 : p.vein ? 3 : 0);
       // ambient occlusion (baked): surfaces that face into the body (inner arms and thighs, the flanks under the arms)
       // and points filling a muscle's inside sit in shadow, so the outer bellies stand out
       let o = 1;
-      if (!p.prop && !p.skin && !p.line) {
+      if (!p.prop && !p.skin && !p.line && !p.vein) {
         const side = Math.sign(v.x) || 1;
         if (/^(arm|fore|thigh|shin)/.test(bn)) o -= .55 * Math.max(0, -q.x * side);
         else if (Math.abs(v.x) > .12 && v.y > 1.02 && v.y < 1.46) o -= .5 * Math.max(0, q.x * side);
         if (rrv < .85) o *= .55;
       }
       ao.push(o);
-      tier.push(p.prop || p.skin || p.line ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
+      // which joint makes this muscle swell (1-2 shoulders, 3-4 elbows, 5-6 knees, 7-8 hips) + how much, packed in one
+      let drv = 0, dw = 0; const sA = v.x >= 0;
+      if (p.sp && !p.skin) {
+        if (/^arm/.test(p.bn)) drv = p.reg === 0 ? (sA ? 1 : 2) : (sA ? 3 : 4);
+        else if (/^fore/.test(p.bn)) { drv = sA ? 3 : 4; dw = .6; }
+        else if (/^thigh/.test(p.bn)) drv = sA ? 5 : 6;
+        else if (/^shin/.test(p.bn)) { drv = sA ? 5 : 6; dw = .6; }
+        else if (p.reg === 1 || p.reg === 2) { drv = sA ? 1 : 2; dw = .6; }
+      } else if (p.e && p.bn === "root" && p.reg === NEUTRAL) { drv = sA ? 7 : 8; bw = .8; }
+      flex.push(drv + Math.min(.99, bw * (dw || 1)));
+      tier.push(p.prop || p.skin || p.line || p.vein ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
     }
   }
   // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
@@ -246,7 +282,7 @@ function buildFigure(total) {
   const pn = pos.length / 3, ord = [...Array(pn).keys()];
   for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
   const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao].map(a => mix(a, 1));
+  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex].map(a => mix(a, 1));
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -261,6 +297,7 @@ function buildFigure(total) {
   g.setAttribute("aProp", new T.Float32BufferAttribute(prop, 1));
   g.setAttribute("aSkin", new T.Float32BufferAttribute(skin, 1));
   g.setAttribute("aAO", new T.Float32BufferAttribute(ao, 1));
+  g.setAttribute("aFlex", new T.Float32BufferAttribute(flex, 1));
   return { geo: g, anchors, count: pos.length / 3 };
 }
 
@@ -268,16 +305,16 @@ const FIG_VS = `
 #define NPROP ${PROP_NAMES.length}
 #define NBONE ${BONES.length}
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uPropV[NPROP];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uPropV[NPROP], uFlex[9];
 uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
-attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aBone2, aW, aProp, aSkin, aAO;
+attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aBone2, aW, aProp, aSkin, aAO, aFlex;
 varying vec3 vCol; varying float vA;
 void main() {
   int r = int(aReg + .5);
   float heat = uHeat[r], act = uAct[r], dev = uDev[r];
-  // development: half the points always show; the rest appear as the muscle develops
-  float show = step(aTier, .5 + .5 * dev);
+  // development: most points always show (the body reads whole); the rest appear as the muscle develops
+  float show = step(aTier, .7 + .3 * dev);
   // props (bat, club, ball…) show only during their move
   float pv = aProp > .5 ? uPropV[int(aProp + .5)] : 1.;
   if (aProp > .5) show = step(.02, pv);
@@ -287,7 +324,9 @@ void main() {
   vec3 p = p4.xyz, nd = normalize(mix(mat3(B) * aDir, mat3(B2) * aDir, aW));
   float br = sin(uTime * 1.05) * .5 + .5;
   float isProp = step(.5, aProp);
-  p += nd * aBreath * br * .018 * uBreathAmt * (1. - isProp);                       // breathing: the torso swells and settles
+  p += nd * aBreath * br * .018 * uBreathAmt * (1. - isProp);
+  float fw = fract(aFlex), bulge = uFlex[int(aFlex)] * fw;   // contraction: the belly swells out along its normal
+  p += nd * bulge * .016;                       // breathing: the torso swells and settles
   p += nd * .006 * sin(uTime * (1. + aSeed) + aSeed * 40.);          // a faint living shimmer
   float d = distance(p, uHeart);
   float wx = (d - uBeat * .9) * 7.; float wave = exp(-wx * wx) * uBeatStr * (1. - uBeat);   // the pulse travels out from the heart
@@ -301,7 +340,7 @@ void main() {
   vec3 col = mix(base, mix(uEmber, uHot, smoothstep(.75, 1., heat) * .28 + spark * .75), hot);
   col += uHot * (wave * .7 + sel * .35);
   float tw = .7 + .3 * sin(uTime * 2.3 + aSeed * 60.);
-  vA = show * (.3 + .38 * act + .5 * hot + .15 * dev + wave * .5 + sel * .3 + spark * .4) * tw;
+  vA = show * (.42 + .34 * act + .5 * hot + .15 * dev + wave * .5 + sel * .3 + spark * .4) * tw;
   vCol = col;
   float fl = uFlash[r];   // a set just fired into this muscle: it flares, then settles
   col = mix(col, uHot, fl * .55); vA += fl * .55 * show;
@@ -325,8 +364,12 @@ void main() {
   // curve and the body's volume read in 3D
   float cz = -(modelViewMatrix * vec4(0., 0., 0., 1.)).z, dz = clamp((cz + mv.z) / .16, -1., 1.);
   vA *= .78 + .42 * dz; sz *= .92 + .14 * dz;
+  vA *= 1. + .5 * bulge;
+  // veins: faint, cooler threads on the skin
+  if (aSkin > 2.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));
+    vCol = mix(uCalm, uDormant, .3); vA = (.32 + .45 * lit) * face * (.85 + .15 * tw); sz = .72; }
   // tendons and landmarks: thin, steady, bright lines
-  if (aSkin > 1.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));   // hidden when it faces away
+  else if (aSkin > 1.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));   // hidden when it faces away
     vCol = mix(uCalm, vec3(1.), .55); vA = (.35 + .5 * lit + .3 * rim) * (.85 + .15 * tw) * face; sz = .75; }
   // the skin: a faint shell, bright only at its edges (the outline)
   else if (aSkin > .5) {
@@ -451,7 +494,7 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Array(PROP_NAMES.length).fill(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Array(PROP_NAMES.length).fill(0) }, uFlex: { value: arr(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -645,6 +688,11 @@ function moveFrame(now, dt) {
   }
   const pose = act.m ? poseAt(act.m, act.t, act.amt) : {}, M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
+  { // how hard each joint works right now (0..1): drives the muscles' swelling
+    const mag = n => { const r = pose[n]; return r ? Math.hypot(r[0], r[1], r[2]) : 0; }, cl = x => Math.max(0, Math.min(1, x)), F = u.uFlex.value;
+    F[1] = cl(mag("armA") / 2.4); F[2] = cl(mag("armB") / 2.4); F[3] = cl(mag("foreA") / 2.1); F[4] = cl(mag("foreB") / 2.1);
+    F[5] = cl(mag("shinA") / 1.9); F[6] = cl(mag("shinB") / 1.9); F[7] = cl(mag("thighA") / 1.6); F[8] = cl(mag("thighB") / 1.6);
+  }
   { const pv = act.m ? visAt(act.m, act.t) : null; for (let i = 0; i < u.uPropV.value.length; i++) u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; }
   // some moves need room (a swimmer lies flat, a javelin flies): the camera eases back for them
   if (act.m && act.m.dist && !view.hold && P.size < 2 && !act.free) { view.distTo = 5 + (act.m.dist - 5) * act.amt; act.zoomed = true; } else if (act.zoomed && !act.m) { view.distTo = 5; act.zoomed = false; }

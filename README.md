@@ -67,7 +67,10 @@ quads' and hamstrings' seams, kneecap tendons, the calf's split, Achilles, IT ba
 rhomboids and erectors; the hips and legs the sartorius, tensor and peroneus. About 40,000 points; those in front of
 the body's centre glow brighter and those behind fade, for depth. Glossy highlights catch the curve of each muscle and baked shadow sits where surfaces turn into the body (inner arms
 and thighs, the flanks). The skin follows real contours (lofted through sections: the thigh full at the hip and slim at
-the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). A faint skin shell, lit at its edges,
+the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). Hands have a palm, fingers and thumb; feet a heel, arch and toes; veins wander over the forearms and biceps; the chest
+and shoulders are broad, the hips narrower. During a move each muscle swells as its joint works (biceps as the elbow
+bends, quads and hamstrings as the knee bends, delts, pecs and lats as the arm lifts, glutes as the hip flexes). Most of
+each muscle always shows, so the body reads whole; development and heat add the rest. A faint skin shell, lit at its edges,
 outlines the body from any angle.
 
 A first visit (nothing saved on the device) shows the app with sample data, so a shared link shows what it can do.
