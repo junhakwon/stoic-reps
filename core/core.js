@@ -773,13 +773,29 @@ function moveFrame(now, dt) {
     if (!act.order.length) act.order = MOVES.map((_, i) => i).sort(() => Math.random() - .5);
     act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false; act.free = false; act.count = (act.count || 0) + 1;
   }
-  if (!act.m && act.atRest) return;
-  act.amt += ((act.m && !busy ? 1 : 0) - act.amt) * Math.min(1, dt * (busy ? 7 : 3));
+  // between moves the figure breathes and shifts its weight a little, so it never freezes into a statue
+  const idle = movesOn && !busy;
+  if (!act.m && act.atRest && !idle) return;
+  // how much of the move shows: a smootherstep ramp (in over .6 s, out over .35 s when something needs the figure),
+  // so it eases on and off with no jolt in speed at either end
+  act.lin = Math.max(0, Math.min(1, (act.lin ?? 0) + (act.m && !busy ? dt / .6 : -dt / .35)));
+  act.amt = act.lin * act.lin * act.lin * (act.lin * (6 * act.lin - 15) + 10);
   if (act.m) {
     if (!act.hold) act.t += dt;
-    if (act.t >= duration(act.m) || (busy && act.amt < .02)) { act.m = null; act.amt = 0; act.next = now + 2500; }   // a 2.5 s rest, then the next move
+    if (act.t >= duration(act.m) || (busy && act.lin <= 0)) { act.m = null; act.amt = act.lin = 0; act.next = now + 2500; }   // a 2.5 s rest, then the next move
   }
-  const pose = act.m ? poseAt(act.m, act.t, act.amt) : {}, M = matrices(pose, CENTER_Y), u = figMat.uniforms;
+  const pose = act.m ? poseAt(act.m, act.t, act.amt) : {};
+  { // breathing (the chest rises and the head settles every 4.6 s) and a slow sway of the hips, fading out while a move plays
+    const k = (idle ? 1 : 0) * (1 - act.amt), s = now / 1000, br = Math.sin(s * 1.366), sw = Math.sin(s * .71);
+    act.idleK = (act.idleK ?? 0) + (k - (act.idleK ?? 0)) * Math.min(1, dt * 1.5);
+    const q = act.idleK, add = (n, v) => { const r = pose[n] || [0, 0, 0]; pose[n] = [r[0] + v[0] * q, r[1] + v[1] * q, r[2] + v[2] * q]; };
+    if (q > 1e-4) {
+      add("torso", [-.018 * br, .012 * sw, .008 * sw]); add("head", [.014 * br, -.02 * sw, -.006 * sw]);
+      add("root", [0, -.01 * sw, -.012 * sw]); add("at", [.006 * sw, .002 * br, 0]);
+      add("armA", [.02 * br, 0, .015 * br]); add("armB", [.02 * br, 0, -.015 * br]);
+    }
+  }
+  const M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
   { // each action's state right now (-1 stretched .. 0 rest .. 1 shortened), from the joints' angles
     const F = u.uFlex.value, cl = (x, lo = -1) => Math.max(lo, Math.min(1, x)), g = (n, side) => { const r = pose[n] || [0, 0, 0]; return side ? r : [r[0], -r[1], -r[2]]; };
@@ -807,7 +823,7 @@ function moveFrame(now, dt) {
   u.uHeart.value.set(...boneApply(M[BONE.torso], [HEART0.x, HEART0.y, HEART0.z]));
   // turn toward the angle the move reads best from
   if (act.m && !view.hold && !act.free) { let d = act.m.face - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * .9) * act.amt; }
-  act.atRest = !act.m;
+  act.atRest = !act.m && (act.idleK ?? 0) < 1e-4;
 }
 
 // ---------- the dive, frame by frame ----------

@@ -58,7 +58,9 @@ const seed = () => {
 
   // idle moves: left alone, the figure starts a sport move; a touch stops it; the setting turns them off
   const played0 = await p.evaluate(() => coreMod.movesPlayed());
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(13000);
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(3000);
+  // (a move may be playing already and end in the window, then rest 2.5 s: wait for the next one rather than a fixed time)
+  await p.waitForFunction(n => coreMod.movesPlayed() > n || !!coreMod.moveNow(), played0, { timeout: 25000 }).catch(() => {});
   const mv = await p.evaluate(() => [coreMod.movesPlayed(), coreMod.moveNow()]);
   ok("left alone, the figure starts an idle move", mv[0] > played0 || !!mv[1], JSON.stringify(mv));
   const lensOk = await p.evaluate(() => { coreMod.playMove("pullup", 2.7); return new Promise(r => setTimeout(() => r(coreMod.screenPos("arms")), 600)); });

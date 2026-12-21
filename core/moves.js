@@ -357,8 +357,12 @@ function tangents(T, v) {
   const n = v.length, s = [], d = new Array(n).fill(0);
   for (let i = 0; i < n - 1; i++) s.push((v[i + 1] - v[i]) / (T[i + 1] - T[i]));
   for (let i = 1; i < n - 1; i++) {
-    if (s[i - 1] * s[i] <= 0) continue;
-    const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+    const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], flat = 1e-4;
+    if (Math.abs(s[i - 1]) < flat || Math.abs(s[i]) < flat) continue;   // a held pose stays held
+    if (s[i - 1] * s[i] < 0) {   // a turnaround: carry a little momentum through it instead of stopping dead
+      d[i] = (.5) * (h1 * s[i - 1] + h0 * s[i]) / (h0 + h1); continue;
+    }
+    const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
     d[i] = (w1 + w2) / (w1 / s[i - 1] + w2 / s[i]);
   }
   return d;   // the ends stay 0: a move starts and finishes at rest, still
@@ -394,14 +398,18 @@ function ballAt(m, t) {
 // fluid motion: each channel is the spline averaged over a short window of time around t (a Gaussian blur in time),
 // so keys melt into one another instead of easing in and out of each one; the body's core moves with more weight
 // (a wider window) than the hands. The window closes at the very start and end, so a move still starts and ends at rest.
-const TAPS = [-2, -1.33, -.67, 0, .67, 1.33, 2], TAPW = (() => { const w = TAPS.map(x => Math.exp(-x * x / 2)), s = w.reduce((a, b) => a + b); return w.map(x => x / s); })();
+// (21 taps over ±2.4 sigma: fine enough that the blur leaves no steps of its own in the acceleration)
+const TAPS = [...Array(21)].map((_, k, a) => -2.4 + 4.8 * k / (a.length - 1)), TAPW = (() => { const w = TAPS.map(x => Math.exp(-x * x / 2)), s = w.reduce((a, b) => a + b); return w.map(x => x / s); })();
+const SIG_K = 1.3;   // overall width of the blur
 const SIGMA = { at: .1, root: .1, torso: .09, head: .08, thighA: .07, thighB: .07, shinA: .06, shinB: .06, armA: .065, armB: .065, foreA: .055, foreB: .055, prop: .05 };
 export function poseAt(m, t, amt = 1) {
   const { T, ch } = compile(m), p = {}, end = T[T.length - 1];
-  const lagK = Math.max(0, Math.min(1, (end - t) / .5));   // the trail closes up as the move comes home
-  const edge = Math.max(0, Math.min(1, t / .5, (end - t) / .5));
+  // (both ramps are smootherstep curves, so neither puts a kink into the motion where it starts or stops)
+  const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10); };
+  const lagK = ss((end - t) / (1));   // the trail closes up as the move comes home
+  const edge = ss(Math.min(t, end - t) / (.8));
   for (const n in ch) {
-    const t0 = t - (LAG[n] || 0) * lagK, sg = (SIGMA[n] || .06) * edge, acc = [0, 0, 0];
+    const t0 = t - (LAG[n] || 0) * lagK, sg = (SIGMA[n] || .06) * SIG_K * edge, acc = [0, 0, 0];
     for (let k = 0; k < TAPS.length; k++) {
       const tt = Math.max(0, Math.min(end, t0 + TAPS[k] * sg)), i = seg(T, tt), w = TAPW[k];
       for (let c = 0; c < 3; c++) acc[c] += w * herm(T, ch[n][c].v, ch[n][c].d, i, tt);
@@ -410,8 +418,12 @@ export function poseAt(m, t, amt = 1) {
   }
   // the ground: if a foot would sink through the floor, the whole body rises by that much (moves in the air skip it)
   if (!m.air) {
-    const M = matrices(p), low = Math.min(apply(M[BONE.shinA], FOOT_A)[1], apply(M[BONE.shinB], FOOT_B)[1]), dip = FOOT_A[1] - low;
-    if (dip > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + dip, a[2]]; }
+    // (a soft minimum of the two feet, so the hand-over from one foot to the other doesn't jolt)
+    const M = matrices(p), fa = apply(M[BONE.shinA], FOOT_A)[1], fb = apply(M[BONE.shinB], FOOT_B)[1], k = .008;
+    const low = Math.min(fa, fb) - k * Math.log(Math.exp(-Math.abs(fa - fb) / k) + 1) + k * Math.LN2, dip = FOOT_A[1] - low;
+    // (eased in over the first 2.4 cm, so a foot settles onto the floor instead of striking it)
+    const K = .012, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
+    if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
   const b = ballAt(m, t); if (b) p.ballAt = b;
   if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
