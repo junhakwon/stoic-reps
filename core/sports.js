@@ -422,7 +422,7 @@ export function sportMoves(h) {
     const FIN = front(P(chamberB, { armA: [-1.6, 0, -.12], foreA: [-.03, 0, 0], torso: [.05, -.45, 0], head: [-.05, .4, 0], at: [0, -.2, .2] }));
     const keys = [[0, R0], [1.0, YOI], [1.7, YOI], [2.2, P(DOWN, { armB: B([-1.5, 0, -.6]), foreB: B([-1.9, 0, 0]) })], [2.45, DOWN], [3.2, DOWN], [3.5, PUNCH], [4.2, PUNCH],
       [4.6, GUARD2], [4.95, CHAMBER], [5.15, KICK], [5.4, CHAMBER], [5.75, GUARD2], [6.1, front(chamberA)], [6.3, FIN], [7.3, FIN], [7.9, YOI], [8.9, R0]];
-    out.push({ name: "karate", props: ["belt"], face: .55, keys });
+    out.push({ name: "karate", fist: .85, props: ["belt"], face: .55, keys });
   }
 
   // ---------- taekwondo: bouncing in stance, a roundhouse kick each side, a fast front kick ----------
@@ -436,7 +436,7 @@ export function sportMoves(h) {
     const FK = P(ST, { thighB: B([-1.75, 0, 0]), shinB: B([.15, 0, 0]), thighA: [-.15, 0, .05], shinA: [.3, 0, 0], torso: [-.25, .3, 0], at: [0, .02, .05] });
     const keys = [[0, R0], [.9, ST], [1.15, up], [1.4, ST], [1.65, up], [1.9, ST], [2.2, RCH], [2.38, RK], [2.6, RCH], [2.95, ST], [3.2, up], [3.45, STb], [3.7, P(STb, { at: [0, -.02, 0] })], [3.95, STb],
       [4.25, RCHb], [4.43, RKb], [4.65, RCHb], [5.0, STb], [5.3, ST], [5.55, P(ST, { thighB: B([-1.6, 0, 0]), shinB: B([1.9, 0, 0]) })], [5.72, FK], [5.9, P(ST, { thighB: B([-1.5, 0, 0]), shinB: B([1.8, 0, 0]) })], [6.25, ST], [7.3, R0]];
-    out.push({ name: "taekwondo", props: ["belt"], face: .4, keys });
+    out.push({ name: "taekwondo", fist: .85, props: ["belt"], face: .4, keys });
   }
 
   // ---------- judo: grip, a step in, the turn under, and a shoulder throw (seoi-nage), then back to the grip ----------
@@ -449,7 +449,7 @@ export function sportMoves(h) {
       armA: [-.4, 0, -.4], foreA: [-1.6, 0, 0], armB: B([.3, 0, .3]), foreB: B([-.5, 0, 0]) });
     const keys = [[0, R0], [1.0, GRIP], [1.4, P(GRIP, { at: [.04, -.08, .04] })], [1.8, P(GRIP, { at: [-.04, -.08, -.03] })], [2.2, GRIP], [2.55, PULL], [2.95, IN], [3.15, IN], [3.6, THROW], [4.4, THROW],
       [5.0, P(IN, { torso: [.2, 0, 0], at: [0, -.15, .3] })], [5.7, GRIP], [6.7, R0]];
-    out.push({ name: "judo", props: ["belt"], face: .5, keys });
+    out.push({ name: "judo", fist: .55, props: ["belt"], face: .5, keys });
   }
 
   // ---------- wrestling: the stance, a level change, a double-leg shot, a sprawl, back up ----------
@@ -460,7 +460,7 @@ export function sportMoves(h) {
     const SPRAWL = P(sym({ thigh: [.45, 0, .45], shin: [.05, 0, 0], arm: [-1.3, 0, -.1], fore: [-1.2, 0, 0] }), { root: [1.05, 0, 0], at: [0, -.62, .05], torso: [-.2, 0, 0], head: [-.55, 0, 0] });
     const keys = [[0, R0], [1.0, ST], [1.4, P(ST, { at: [.05, -.3, 0] })], [1.8, P(ST, { at: [-.05, -.3, 0] })], [2.2, ST], [2.55, P(ST, { at: [0, -.42, .05], torso: [.7, 0, 0] })], [2.85, SHOT], [3.2, DRIVE], [3.6, ST],
       [4.3, ST], [4.65, SPRAWL], [5.4, SPRAWL], [6.0, ST], [7.1, R0]];
-    out.push({ name: "wrestling", face: 1.0, keys });
+    out.push({ name: "wrestling", fist: .3, face: 1.0, keys });
   }
 
   // ---------- fencing: en garde, an advance, a lunge, the recovery ----------
@@ -671,7 +671,7 @@ export function sportMoves(h) {
     let t = 1.3; for (let i = 0; i < 8; i++) { keys.push([t, lean(stride(i), .1)]); if (i < 7) keys.push([t + .13, lean(mid(i), .1)]); t += .26; }
     keys.push([t + .1, TAKE], [t + .45, HITCH1], [t + .75, HITCH2], [t + 1.05, REACH], [t + 1.3, SAND], [t + 2.4, SAND], [t + 3.3, P(sym({ thigh: [-.3, 0, .1], shin: [.4, 0, 0] }), { at: [0, -.05, 1.6], "~sand": 1 })],
       [t + 4.8, P(R0, { "~sand": 0 })]);
-    out.push({ name: "long jump", props: [], face: .8, dist: 6, keys });
+    out.push({ name: "long jump", fist: .3, props: [], face: .8, dist: 6, keys });
   }
 
   // ---------- hurdles: sprinting, three strides between barriers, the lead leg over and the trail leg round ----------
@@ -686,7 +686,7 @@ export function sportMoves(h) {
       keys.push([t + .05, P(OVER, {})], [t + .3, SNAP]); hops.push([t - .55, [0, 0, 3.2], t + .55, [0, 0, -3.2], 0]); t += .45; i = 0;
     }
     keys.push([t + .3, lean(stride(1), .1)], [t + .8, P(sym({ thigh: [-.2, 0, 0], shin: [.35, 0, 0], arm: [-.2, 0, .1], fore: [-.8, 0, 0] }), { torso: [.15, 0, 0], at: [0, -.03, 0], "~hurdle": 0 })], [t + 1.8, R0]);
-    out.push({ name: "hurdles", face: 1.2, keys, hops: [[0, [0, 0, 3.2], 1.0, [0, 0, 3.2], 0], ...hops] });
+    out.push({ name: "hurdles", fist: .4, face: 1.2, keys, hops: [[0, [0, 0, 3.2], 1.0, [0, 0, 3.2], 0], ...hops] });
   }
 
   // ---------- ultimate: a backhand huck, the disc wound across the body, the step out, the flick of the release ----------

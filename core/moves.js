@@ -39,6 +39,13 @@ export const BONES = [
   { n: "footA", p: 9, at: [.125, .085, -.01], jr: .06 },
   { n: "footB", p: 10, at: [-.125, .085, -.01], jr: .06 },
   { n: "tool", p: -1, at: [0, 0, 0] },        // free: a two-handed tool (a hockey stick, a paddle, a cue), set from where both hands are
+  // the hand: the four fingers bend at the knuckles and again halfway along, the thumb at its base (see grips)
+  { n: "fingA", p: 18, at: [.386, .805, .05], jr: .018 },
+  { n: "fingB", p: 19, at: [-.386, .805, .05], jr: .018 },
+  { n: "tipA", p: 23, at: [.385, .768, .05], jr: .014 },
+  { n: "tipB", p: 24, at: [-.385, .768, .05], jr: .014 },
+  { n: "thumbA", p: 18, at: [.378, .835, .085], jr: .014 },
+  { n: "thumbB", p: 19, at: [-.378, .835, .085], jr: .014 },
 ];
 // the head hangs from the neck and the arms from the shoulder girdle
 BONES[2].p = 15; BONES[3].p = 16; BONES[4].p = 17;
@@ -414,7 +421,7 @@ export const MOVES = [
   { name: "squat", spine: .15, face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
   { name: "deadlift", spine: .08, stiff: true, face: 1.05, keys: deadliftKeys() },
   { name: "backsquat", spine: .1, stiff: true, face: .7, keys: backSquatKeys() },
-  { name: "track", face: 1.15, keys: trackKeys() },
+  { name: "track", fist: .4, face: 1.15, keys: trackKeys() },
   { name: "swimming", air: true, face: .6, dist: 6.2, keys: swimKeys() },
   { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },
   { name: "boxing", props: ["gloves"], face: .3, keys: (() => { const k = [[0, R0]]; for (let i = 0; i < boxSeq.length; i += 2) k.push([boxSeq[i + 1] * 1.25, BOX[boxSeq[i]]]); k.push([7.9, R0]); return k; })() },
@@ -584,6 +591,7 @@ export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
     if (m.hold) for (const [t0, t1, bone, pt, off] of m.hold) if (t >= t0 && t <= t1) p.ballAt = add(apply(matrices(p)[BONE[bone]], pt), off || [0, 0, 0]);
     if (m.throw && (!(m.hops || m.hold) || t >= m.throw.t0)) { const f = throwAt(m, t); p.ballAt = f.pos; if (!m._spin || m.throw.spin != null) p.ball = f.rot; }
   }
+  if (!raw) grips(m, t, p);
   if (amt !== 1) for (const n in p) if (n !== "ballAt" && n !== "toolAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
   return p;
 }
@@ -701,6 +709,37 @@ function aimProp(m, t, p) {
   p.prop = [k[0] + wrap(ax - k[0]) * w, k[1] + wrap(ay - k[1]) * w, k[2] * (1 - w)];
 }
 // how much each prop shows at time t (index = PROP id): held props fade in over the first .6 s and out over the last
+// ---------- grips ----------
+// how closed each hand is (0 relaxed, 1 a fist round a handle): whatever it holds, while it shows (so a hand closes
+// as a bat appears and opens as it goes), a ball cupped while it is held (and let go with an opening hand at the
+// throw), and fists for the moves that fight or sprint (m.fist). The relaxed curl itself is added by the figure.
+const GRIP_A = { bat: 1, club: 1, racket: 1, brack: 1, paddle: 1, sqrack: 1, foil: 1, javelin: 1, barbell: 1, bbsq: 1, bar: 1, gloves: 1, dart: .7, disc: .55,
+  skis: 1, kpaddle: 1, hstick: 1, lstick: 1, cue: .9, erg: 1, bike: .8, wall: .75, bowd: .6, stone: .6 };
+const GRIP_B = { bowd: 1, bat: 1, club: 1, barbell: 1, bbsq: 1, bar: 1, gloves: 1, bow: 1, broom: 1, skis: 1, kpaddle: 1, hstick: 1, lstick: 1, cue: .6, erg: 1, bike: .8, wall: .75, mitt: .4 };
+// how closed each hand's hold on its props is at t (visAt's rule, for just the gripped props)
+function gripRaw(m, t) {
+  const { T, vis } = compile(m), d = duration(m), env = Math.max(0, Math.min(1, t / .6, (d - t) / .6)), h = [0, 0];
+  const take = (n, v) => { if (GRIP_A[n]) h[0] = Math.max(h[0], GRIP_A[n] * v); if (GRIP_B[n]) h[1] = Math.max(h[1], GRIP_B[n] * v); };
+  for (const n of m.props || []) if (!(n in vis)) take(n, env);
+  const i = seg(T, t), x = Math.max(0, Math.min(1, (t - T[i]) / (T[i + 1] - T[i])));
+  for (const n in vis) if (GRIP_A[n] || GRIP_B[n]) { const v = vis[n]; take(n, Math.min(env * 4, v[i] + (v[i + 1] - v[i]) * x)); }
+  return h;
+}
+export const RELAX = { fing: [0, 0, -.24], tip: [0, 0, -.34], thumb: [.14, 0, -.1] }, FIST = { fing: [0, 0, -1.45], tip: [0, 0, -1.35], thumb: [.75, 0, -.4] };
+function grips(m, t, p) {
+  // (a prop that blinks out at a release still lets the hand open over a beat: the grip is averaged over 0.3 s)
+  const end = duration(m), fe = m.fist ? m.fist * sm(Math.min(t, end - t) / .6) : 0, g = [fe, fe, 0, 0];
+  for (let k = -15; k <= 15; k++) { const w = (16 - Math.abs(k)) / 256, h = gripRaw(m, Math.max(0, Math.min(end, t + k * .01))); g[2] += w * h[0]; g[3] += w * h[1]; }
+  const ends = sm(Math.min(t, end - t) / .6); g[0] = Math.max(g[0], g[2] * ends); g[1] = Math.max(g[1], g[3] * ends);
+  const ramp = x => sm(x / .12);
+  if (m.hold) for (const [t0, t1, bone] of m.hold) { const s = bone === "handB" ? 1 : bone === "handA" ? 0 : -1; if (s >= 0) g[s] = Math.max(g[s], .45 * ends * ramp(t - t0 + .12) * ramp(t1 - t)); }
+  ["A", "B"].forEach((sd, s) => {
+    for (const k of ["fing", "tip", "thumb"]) {
+      const v = RELAX[k].map((r, c) => (FIST[k][c] - r) * g[s]);
+      p[k + sd] = sd === "A" ? v : mirror(v);
+    }
+  });
+}
 export function visAt(m, t) {
   const out = new Array(PROPS.length).fill(0), { T, vis } = compile(m), d = duration(m), env = Math.max(0, Math.min(1, t / .6, (d - t) / .6));
   for (const n of m.props || []) out[PROP[n]] = env;

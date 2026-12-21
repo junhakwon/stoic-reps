@@ -121,3 +121,9 @@ test("planted feet stay put: a squat's and a deadlift's feet don't skate across 
     assert.ok(hi[0] - lo[0] < .035 && hi[1] - lo[1] < .035, `${n} foot wanders ${(hi[0] - lo[0]).toFixed(3)} ${(hi[1] - lo[1]).toFixed(3)}`);
   }
 });
+test("hands: a fist round the bat, the javelin hand opens as it lets go, relaxed hands at rest", () => {
+  const find = n => MOVES.find(x => x.name === n), bat = poseAt(find("baseball"), 3), jav = find("javelin");
+  assert.ok(bat.fingA[2] < -1 && bat.fingB[2] > 1);
+  assert.ok(poseAt(jav, 4.3).fingA[2] < -1 && Math.abs(poseAt(jav, 4.8).fingA[2]) < .05);
+  assert.ok(Math.abs(poseAt(find("squat"), 0).fingA[2]) < 1e-9);   // (the relaxed curl itself is the figure's, added on top)
+});

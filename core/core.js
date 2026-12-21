@@ -6,7 +6,7 @@ import * as T from "../vendor/three-core.min.js";
 import { buildTunnel } from "./dive.js";
 import { buildSky } from "./sky.js";
 import { sportGear } from "./gear.js";
-import { BONE, BONES, HAND_A, HAND_B, PROP, PROPS as PROP_NAMES, JOINT_R, joints, MOVES, matrices, poseAt, visAt, duration, apply as boneApply } from "./moves.js";
+import { BONE, BONES, HAND_A, HAND_B, PROP, PROPS as PROP_NAMES, JOINT_R, joints, MOVES, matrices, poseAt, visAt, duration, RELAX, apply as boneApply } from "./moves.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
 const NEUTRAL = 8;
@@ -198,8 +198,10 @@ const SKIN = [
   ...S2(s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], loft: LOFT.fore, bn: s > 0 ? "foreA" : "foreB", n: 380 })),
   // the hand hangs palm-in: a palm, four fingers in a row front to back, the thumb in front
   ...S2(s => ({ e: [s * .384, .842, .05], r: [.016, .042, .04], bn: s > 0 ? "foreA" : "foreB", n: 150 })),
-  ...S2(s => [.022, .041, .059, .077].map((z, k) => ({ a: [s * .386, .805, z], b: [s * (.384 - .004 * k), [.735, .722, .728, .745][k], z + .002], r1: .0085, r2: .007, bn: s > 0 ? "foreA" : "foreB", n: 45 }))).flat(),
-  ...S2(s => ({ a: [s * .378, .835, .085], b: [s * .37, .79, .108], r1: .01, r2: .008, bn: s > 0 ? "foreA" : "foreB", n: 45 })),
+  // (each finger in two: the near half bends at the knuckle, the far half again at the middle joint; the thumb at its base)
+  ...S2(s => [.022, .041, .059, .077].map((z, k) => { const a = [s * .386, .805, z], b = [s * (.384 - .004 * k), [.735, .722, .728, .745][k], z + .002], m = [s * .385, .768, z + .001];
+    return [{ a, b: m, r1: .0085, r2: .0078, bn: s > 0 ? "fingA" : "fingB", n: 25 }, { a: m, b, r1: .0078, r2: .007, bn: s > 0 ? "tipA" : "tipB", n: 22 }]; }).flat()).flat(),
+  ...S2(s => ({ a: [s * .378, .835, .085], b: [s * .37, .79, .108], r1: .01, r2: .008, bn: s > 0 ? "thumbA" : "thumbB", n: 45 })),
   ...S2(s => ({ a: [s * .1, .92, .005], b: [s * .12, .49, .01], loft: LOFT.thigh, bn: s > 0 ? "thighA" : "thighB", n: 720 })),
   ...S2(s => ({ a: [s * .12, .49, -.005], b: [s * .13, .075, -.005], loft: LOFT.shin, bn: s > 0 ? "shinA" : "shinB", n: 520 })),
   // the foot: the heel, the arch running forward, the ball of the foot and five toes
@@ -509,7 +511,8 @@ const FIG_VS = `
 #define NPROP4 ${Math.ceil(PROP_NAMES.length / 4)}
 #define NBONE ${BONES.length}
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uFlex[30];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9];
+uniform vec4 uFlex[8];   // the muscle actions' states, four to a vec4 (room in the uniform budget for the finger bones)
 uniform vec4 uPropV[NPROP4];   // each prop's visibility, four to a vec4 (fifty sports' gear stays inside the uniform budget)
 uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
@@ -534,7 +537,7 @@ void main() {
   // the skeleton: each particle rides its bone, or two near a joint (the idle moves)
   mat4 B = uBone[int(aBone + .5)], B2 = uBone[int(aBone2 + .5)];
   // the muscle at work: shortening, it slides toward its belly and bulges; stretched, it lengthens and thins
-  float bulge = uFlex[int(aFlex)] * fract(aFlex); if (aSkin > .5) bulge = max(bulge, 0.);
+  int fi = int(aFlex), fq = fi / 4; float bulge = dot(uFlex[fq], vec4(equal(vec4(float(fi - fq * 4)), vec4(0., 1., 2., 3.)))) * fract(aFlex); if (aSkin > .5) bulge = max(bulge, 0.);
   vec3 pos0 = position + aDir * bulge * (bulge > 0. ? .017 : .008) - aFib * bulge * (bulge > 0. ? .17 : .11);
   vec4 p4 = mix(B * vec4(pos0, 1.), B2 * vec4(pos0, 1.), aW);
   vec3 p = p4.xyz, nd = normalize(mix(mat3(B) * aDir, mat3(B2) * aDir, aW));
@@ -709,7 +712,7 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Float32Array(4 * Math.ceil(PROP_NAMES.length / 4)) }, uFlex: { value: new Array(30).fill(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Float32Array(4 * Math.ceil(PROP_NAMES.length / 4)) }, uFlex: { value: new Float32Array(32) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -946,6 +949,8 @@ function moveFrame(now, dt) {
       add("armA", [.02 * br, 0, .015 * br]); add("armB", [.02 * br, 0, -.015 * br]);
     }
   }
+  // the hands never hang dead straight: the fingers and thumb keep a relaxed curl, and a move's grip closes them from there
+  for (const k in RELAX) for (const sd of ["A", "B"]) { const r = sd === "A" ? RELAX[k] : [RELAX[k][0], -RELAX[k][1], -RELAX[k][2]], q = pose[k + sd] || [0, 0, 0]; pose[k + sd] = [r[0] + q[0], r[1] + q[1], r[2] + q[2]]; }
   follow(pose, dt);
   const M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   // the camera follows: a move that travels (a lunge, a slide, a run-up) stays in frame, the whole scene easing back
