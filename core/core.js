@@ -20,9 +20,19 @@ const fan = (n, o1, o2, ins, r, extra) => [...Array(n)].map((_, k) => { const t 
 const PARTS = [
   // shoulders: the deltoid's three heads, each a fan of fibres from the collarbone, the acromion and the shoulder
   // blade's spine, converging on the arm (a rounded cap with a seam between the heads)
-  ...S2(s => fan(4, [s * .12, 1.545, .08], [s * .2, 1.56, .055], [s * .305, 1.315, .05], .024, { fd: .75, pk: .38, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
-  ...S2(s => fan(4, [s * .2, 1.565, .035], [s * .245, 1.55, -.025], [s * .315, 1.305, .008], .027, { fd: .85, pk: .36, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
-  ...S2(s => fan(4, [s * .105, 1.515, -.095], [s * .21, 1.54, -.06], [s * .305, 1.32, -.03], .024, { fd: .75, pk: .4, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
+  ...S2(s => fan(6, [s * .12, 1.545, .08], [s * .205, 1.562, .055], [s * .305, 1.315, .05], .021, { fd: .75, pk: .38, reg: 0, k: 6, bn: s > 0 ? "armA" : "armB" })).flat(),
+  // the side head is multipennate: short fibres in chevrons off tendons hanging from the acromion, packed into a dome
+  ...S2(s => fan(7, [s * .2, 1.565, .035], [s * .245, 1.55, -.025], [s * .315, 1.305, .008], .022, { fd: .85, pk: .36, reg: 0, k: 6, bn: s > 0 ? "armA" : "armB" })).flat(),
+  ...S2(s => fan(3, [s * .25, 1.5, .045], [s * .265, 1.49, -.03], [s * .305, 1.38, .006], .02, { fd: .8, pk: .4, reg: 0, k: 6, bn: s > 0 ? "armA" : "armB" })).flat(),
+  ...S2(s => fan(6, [s * .105, 1.515, -.095], [s * .215, 1.545, -.058], [s * .305, 1.32, -.03], .021, { fd: .75, pk: .4, reg: 0, k: 6, bn: s > 0 ? "armA" : "armB" })).flat(),
+  // each head's belly, so the cap reads as three rounded lobes over the joint
+  ...S2(s => ({ sp: [[s * .2, 1.5, .065], [s * .275, 1.38, .06]], r: .03, fd: .7, pk: .4, reg: 0, k: 8, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .255, 1.5, .005], [s * .3, 1.38, .007]], r: .036, fd: .75, pk: .4, reg: 0, k: 8, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .195, 1.49, -.07], [s * .27, 1.39, -.045]], r: .03, fd: .7, pk: .4, reg: 0, k: 8, bn: s > 0 ? "armA" : "armB" })),
+  // under the rear head: teres minor, a small rotator-cuff band from the blade's edge to the back of the arm
+  ...S2(s => ({ sp: [[s * .15, 1.41, -.1], [s * .245, 1.45, -.055]], r: .014, reg: 0, act: "shExt", bn: "torso" })),
+  // the acromion: the bony point at the shoulder's top, under the skin
+  ...S2(s => ({ e: [s * .215, 1.57, -.005], r: [.03, .01, .025], reg: NEUTRAL, w: .5, bn: "torso" })),
   // chest: the pectoralis major, a thick fan from the collarbone, the breastbone and the rib line converging under the
   // deltoid; a V of bare breastbone between the two (wide at the collarbone notch, closing lower down), a rounded
   // lower edge sweeping up into the armpit, and a tendon that twists at the arm (upper fibres insert lowest)
@@ -32,8 +42,10 @@ const PARTS = [
   // the muscle's bulk: full bellies under the fibres so the chest reads as a thick, rounded plate
   ...S2(s => ({ sp: [[s * .06, 1.43, .085], [s * .19, 1.44, .06]], r: .045, fd: .5, pk: .35, reg: 1, br: 1, k: 8, bn: "torso" })),
   ...S2(s => ({ sp: [[s * .06, 1.33, .095], [s * .18, 1.35, .07]], r: .048, fd: .5, pk: .35, reg: 1, br: 1, k: 8, bn: "torso" })),
-  // lats: a V of wide flat sheets from the spine and hips up into the armpit
-  ...S2(s => fan(6, [s * .025, .99, -.1], [s * .04, 1.32, -.11], [s * .205, 1.37, -.035], .033, { fd: .45, pk: .55, reg: 2, br: 1, bn: "torso" })).flat(),
+  // lats: a V of wide flat sheets from the spine (down to the sacrum) and the hip's crest, twisting up into the armpit;
+  // the upper fibres run nearly flat across the shoulder blade's tip, the lower ones climb steeply from the hip
+  ...S2(s => fan(9, [s * .02, .96, -.1], [s * .03, 1.34, -.115], [s * .205, 1.37, -.035], .03, { fd: .45, pk: .55, reg: 2, br: 1, k: 8, bn: "torso" })).flat(),
+  ...S2(s => fan(3, [s * .07, .97, -.098], [s * .135, .99, -.065], [s * .21, 1.36, -.03], .026, { fd: .45, pk: .5, reg: 2, br: 1, k: 8, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .12, 1.0, -.06], [s * .2, 1.33, -.04]], r: .04, fd: .6, pk: .55, reg: 2, br: 1, bn: "torso" })),
   // arms: biceps in front, the triceps' long and lateral heads behind
   ...S2(s => ({ sp: [[s * .265, 1.42, .045], [s * .322, 1.17, .05]], r: .037, pk: .58, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
@@ -61,10 +73,12 @@ const PARTS = [
   ...S2(s => ({ sp: [[s * .143, .45, .025], [s * .133, .12, .035]], r: .024, pk: .35, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
   // the back in depth: infraspinatus over the shoulder blade, teres major under it, rhomboids from the spine,
   // the erectors either side of it (core)
-  ...S2(s => ({ sp: [[s * .095, 1.43, -.117], [s * .225, 1.385, -.07]], r: .036, fd: .45, pk: .45, reg: 2, bn: "torso" })),
+  ...S2(s => fan(4, [s * .085, 1.47, -.12], [s * .105, 1.35, -.114], [s * .232, 1.425, -.05], .02, { fd: .45, pk: .45, reg: 2, k: 7, bn: "torso" })).flat(),
+  ...S2(s => ({ sp: [[s * .13, 1.36, -.1], [s * .24, 1.41, -.045]], r: .016, reg: 2, bn: "torso" })),
   ...S2(s => ({ sp: [[s * .17, 1.335, -.085], [s * .255, 1.4, -.03]], r: .022, reg: 2, bn: "torso" })),
   ...S2(s => fan(3, [s * .015, 1.52, -.112], [s * .015, 1.37, -.118], [s * .105, 1.44, -.118], .019, { fd: .4, reg: 2, bn: "torso" })).flat(),
-  ...S2(s => ({ sp: [[s * .042, .93, -.1], [s * .045, 1.38, -.122]], r: .03, fd: .65, pk: .4, reg: 5, br: .5, bn: "torso" })),
+  ...S2(s => ({ sp: [[s * .035, .93, -.1], [s * .04, 1.4, -.122]], r: .026, fd: .65, pk: .4, reg: 5, br: .5, bn: "torso" })),
+  ...S2(s => ({ sp: [[s * .072, .95, -.092], [s * .088, 1.3, -.112]], r: .022, fd: .65, pk: .35, reg: 5, br: .5, bn: "torso" })),
   // arms: brachialis under the biceps, out to the side
   ...S2(s => ({ sp: [[s * .3, 1.3, .015], [s * .325, 1.14, .03]], r: .024, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
   // hips and legs: sartorius crossing the thigh, the tensor at the hip, peroneus down the outer shin
@@ -75,9 +89,12 @@ const PARTS = [
   ...S2(s => ({ sp: [[s * .02, 1.53, .095], [s * .21, 1.565, .035]], r: .011, reg: NEUTRAL, w: .45, bn: "torso" })),
   ...S2(s => ({ e: [s * .118, .495, .082], r: [.03, .035, .016], reg: NEUTRAL, w: .9, bn: s > 0 ? "shinA" : "shinB" })),
   // the rest (not a tracked group, a soft neutral glow): traps, neck, glutes, the head, hands and feet
-  ...S2(s => fan(3, [s * .01, 1.33, -.11], [s * .01, 1.2, -.1], [s * .12, 1.46, -.112], .018, { fd: .4, reg: NEUTRAL, w: .7, bn: "torso" })).flat(),
+  // traps, a diamond in three parts: upper fibres down from the skull and neck to the collarbone's tip, middle ones
+  // flat across to the shoulder blade's spine, lower ones climbing from mid-back to the spine's root
+  ...S2(s => fan(4, [s * .01, 1.4, -.115], [s * .01, 1.2, -.1], [s * .09, 1.46, -.118], .017, { fd: .4, reg: NEUTRAL, w: .7, act: "trap", k: 7, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .135, 1.0, -.045], [s * .175, .89, -.03]], r: .042, reg: NEUTRAL, w: .7, bn: "root" })),
-  ...S2(s => fan(4, [s * .01, 1.66, -.045], [s * .01, 1.3, -.1], [s * .2, 1.52, -.04], .028, { fd: .5, reg: NEUTRAL, w: .7, br: .6, bn: "torso" })).flat(),
+  ...S2(s => fan(4, [s * .012, 1.69, -.04], [s * .02, 1.56, -.085], [s * .205, 1.55, -.03], .024, { fd: .5, reg: NEUTRAL, w: .75, br: .6, act: "trap", k: 7, bn: "torso" })).flat(),
+  ...S2(s => fan(4, [s * .01, 1.54, -.105], [s * .01, 1.42, -.117], [s * .2, 1.515, -.06], .02, { fd: .5, reg: NEUTRAL, w: .7, br: .6, act: "trap", k: 7, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .04, 1.69, .02], [s * .025, 1.53, .085]], r: .022, reg: NEUTRAL, w: .7, bn: "head" })),
   ...S2(s => ({ e: [s * .085, .9, -.085], r: [.085, .095, .068], reg: NEUTRAL, w: .8, bn: "root" })),
   { e: [0, 1.79, 0], r: [.095, .12, .105], reg: NEUTRAL, w: .45, bn: "head" },
@@ -110,9 +127,20 @@ const LINES = [
   ...S2(s => ({ a: [s * .19, 1.345, .088], b: [s * .25, 1.405, .06], bn: "torso" })),
   ...S2(s => ({ a: [s * .21, 1.55, .05], b: [s * .3, 1.33, .045], bn: s > 0 ? "armA" : "armB" })),
   ...S2(s => ({ a: [s * .215, 1.545, -.05], b: [s * .3, 1.33, -.018], bn: s > 0 ? "armA" : "armB" })),
+  // the deltoid's V into the arm, its rear border, the side head's tendon chevrons
+  ...S2(s => ({ a: [s * .29, 1.34, .05], b: [s * .315, 1.29, .01], bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ a: [s * .29, 1.345, -.035], b: [s * .315, 1.29, .01], bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ a: [s * .17, 1.5, -.085], b: [s * .28, 1.35, -.045], bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ a: [s * .245, 1.56, .012], b: [s * .29, 1.42, .012], bn: s > 0 ? "armA" : "armB" })),
   // the back: the spine's groove, the shoulder blades' spines
   { a: [0, 1.52, -.12], b: [0, .97, -.102], bn: "torso" },
   ...S2(s => ({ a: [s * .075, 1.47, -.118], b: [s * .235, 1.52, -.055], bn: "torso" })),
+  // the shoulder blade's inner border, the traps' lower edge, the lats' outer edge, the erectors' outer grooves
+  ...S2(s => ({ a: [s * .085, 1.48, -.122], b: [s * .105, 1.34, -.117], bn: "torso" })),
+  ...S2(s => ({ a: [s * .012, 1.2, -.104], b: [s * .09, 1.455, -.122], bn: "torso" })),
+  ...S2(s => ({ a: [s * .21, 1.36, -.045], b: [s * .175, 1.16, -.07], bn: "torso" })),
+  ...S2(s => ({ a: [s * .175, 1.16, -.07], b: [s * .14, 1.0, -.075], bn: "torso" })),
+  ...S2(s => ({ a: [s * .1, .97, -.095], b: [s * .11, 1.24, -.108], bn: "torso" })),
   // the chest's lower edge, the deltoid's front border, the biceps' outer edge
   ...S2(s => ({ a: [s * .018, 1.3, .135], b: [s * .08, 1.268, .142], bn: "torso" })),
   ...S2(s => ({ a: [s * .08, 1.268, .142], b: [s * .155, 1.275, .132], bn: "torso" })),
