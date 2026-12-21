@@ -67,9 +67,12 @@ quads' and hamstrings' seams, kneecap tendons, the calf's split, Achilles, IT ba
 rhomboids and erectors; the hips and legs the sartorius, tensor and peroneus. About 40,000 points; those in front of
 the body's centre glow brighter and those behind fade, for depth. Glossy highlights catch the curve of each muscle and baked shadow sits where surfaces turn into the body (inner arms
 and thighs, the flanks). The skin follows real contours (lofted through sections: the thigh full at the hip and slim at
-the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). Hands have a palm, fingers and thumb; feet a heel, arch and toes; veins wander over the forearms and biceps; the chest
-and shoulders are broad, the hips narrower. During a move each muscle swells as its joint works (biceps as the elbow
-bends, quads and hamstrings as the knee bends, delts, pecs and lats as the arm lifts, glutes as the hip flexes). Most of
+the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). The collarbones and kneecaps sit under the skin; a navel and nipples mark the torso; the face has a brow, nose, lips
+and ears; the skin stretches over a swelling muscle. Hands have a palm, fingers and thumb; feet a heel, arch and toes; veins wander over the forearms and biceps; the chest
+and shoulders are broad, the hips narrower. During a move every muscle follows its real action: doing its job it shortens
+along its fibres and bulges; pulled the other way it lengthens and thins (biceps and triceps on the elbow, quads and
+hamstrings on the knee, front, side and rear delts, pecs and lats on the shoulder, traps on a raised arm, glutes on the
+hip, abs and erectors on the trunk, obliques on its twist). The skin swells over a working muscle. Most of
 each muscle always shows, so the body reads whole; development and heat add the rest. A faint skin shell, lit at its edges,
 outlines the body from any angle.
 
