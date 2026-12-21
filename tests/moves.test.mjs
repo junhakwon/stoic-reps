@@ -111,3 +111,13 @@ test("a two-handed tool runs through both hands (the hockey stick's shaft)", () 
     assert.ok(apply(M[BONE.tool], [1.08, 0, .14])[1] < .12, "the blade is down at the ice");
   }
 });
+test("planted feet stay put: a squat's and a deadlift's feet don't skate across the floor", () => {
+  for (const n of ["squat", "deadlift", "backsquat"]) {
+    const m = MOVES.find(x => x.name === n), lo = [9, 9], hi = [-9, -9];
+    for (let t = 1; t < duration(m) - 1; t += 1 / 30) {
+      const a = apply(matrices(poseAt(m, t))[BONE.shinA], BONES[BONE.footA].at);
+      [0, 2].forEach((c, i) => { lo[i] = Math.min(lo[i], a[c]); hi[i] = Math.max(hi[i], a[c]); });
+    }
+    assert.ok(hi[0] - lo[0] < .035 && hi[1] - lo[1] < .035, `${n} foot wanders ${(hi[0] - lo[0]).toFixed(3)} ${(hi[1] - lo[1]).toFixed(3)}`);
+  }
+});

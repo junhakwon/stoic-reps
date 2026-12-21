@@ -480,8 +480,8 @@ function dirV(sp, up, side) { return [sp * Math.cos(up) * Math.sin(side), sp * M
 // and it spins about that axis
 const G = 9.81;
 function throwAt(m, t) {
-  const T = m.throw, M = matrices(poseAt(m, T.t0, 1, true));
-  const x0 = T._x0 || (T._x0 = add(apply(M[BONE[T.bone || "prop"]], T.pt || add(HAND_A, T.grip)), T.off || [0, 0, 0])), v = T.v;
+  const T = m.throw, bn = T.bone || "prop";
+  const x0 = T._x0 || (T._x0 = add(apply(matrices(poseAt(m, T.t0, 1, true, !LEG_BONE.test(bn)))[BONE[bn]], T.pt || add(HAND_A, T.grip)), T.off || [0, 0, 0])), v = T.v;
   const land = T._land || (T._land = (v[1] + Math.sqrt(v[1] * v[1] + 2 * G * (x0[1] - .05))) / G);
   const s = Math.max(0, Math.min(land, t - T.t0)), vy = v[1] - G * s, sp = Math.hypot(v[0], vy, v[2]);
   const pos = [x0[0] + v[0] * s, x0[1] + v[1] * s - G * s * s / 2, x0[2] + v[2] * s];
@@ -490,10 +490,12 @@ function throwAt(m, t) {
 }
 // a hop's end can be a point on a bone ({ bone, pt, off }: pt in rest coordinates, then off added in the world): it's
 // where that point really is at that moment of the move (the smoothed pose, not the key), worked out once
+const LEG_BONE = /^(thigh|shin|foot)/;
 function spot(m, e, t) {
   if (Array.isArray(e)) return e;
   const c = e._c || (e._c = {}), k = t.toFixed(4);
-  return c[k] || (c[k] = add(apply(matrices(poseAt(m, t, 1, true))[BONE[e.bone]], e.pt), e.off || [0, 0, 0]));
+  // (the foot lock only moves the legs, so a point on anything else is found without it)
+  return c[k] || (c[k] = add(apply(matrices(poseAt(m, t, 1, true, !LEG_BONE.test(e.bone)))[BONE[e.bone]], e.pt), e.off || [0, 0, 0]));
 }
 // a two-handed tool rides the "tool" bone: its origin at hand A's grip, its x axis from hand B's grip to hand A's,
 // its z axis toward the body's front (rolled about x by tool.roll)
@@ -521,7 +523,7 @@ function ballAt(m, t) {
 const TAPS = [...Array(21)].map((_, k, a) => -2.4 + 4.8 * k / (a.length - 1)), TAPW = (() => { const w = TAPS.map(x => Math.exp(-x * x / 2)), s = w.reduce((a, b) => a + b); return w.map(x => x / s); })();
 const SIG_K = 1.3;   // overall width of the blur
 const SIGMA = { at: .1, root: .1, torso: .09, head: .08, thighA: .07, thighB: .07, shinA: .06, shinB: .06, armA: .065, armB: .065, foreA: .055, foreB: .055, prop: .05 };
-export function poseAt(m, t, amt = 1, noBall = false) {
+export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
   const { T, ch } = compile(m), p = {}, end = T[T.length - 1];
   // (both ramps are smootherstep curves, so neither puts a kink into the motion where it starts or stops)
   const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10); };
@@ -570,6 +572,9 @@ export function poseAt(m, t, amt = 1, noBall = false) {
     const K = .012, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
+  // planted feet stay put: a foot on the floor is pinned where it landed and the leg reaches for it
+  // (not on skis, skates or a board, where a foot is meant to glide, nor in the air)
+  if (!m.air && !m.glide && !raw && edge > 0) { m._t = t; lockFeet(m, p, edge); feet(p, m, ss(Math.min(t, end - t) / .8)); }
   if (m.aim) aimProp(m, t, p);
   if (m.tool) toolAt(m, p);
   if (!noBall) {
@@ -581,6 +586,107 @@ export function poseAt(m, t, amt = 1, noBall = false) {
   }
   if (amt !== 1) for (const n in p) if (n !== "ballAt" && n !== "toolAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
   return p;
+}
+// ---------- foot lock ----------
+// A foot whose sole is on the floor shouldn't skate. Each move is sampled once: wherever a foot is down, that stretch
+// of contact gets one spot on the floor (the mean of where the ankle wanders while down, so the corrections stay
+// small). While the foot is down, the leg (hip and knee) is bent to put the ankle on that spot; the pinning eases in as
+// the sole settles and out as it lifts, and lets go if the body has moved too far for the leg to follow.
+const FOOT_ROW = { A: BONE.footA, B: BONE.footB };
+function legM(R, sd, th, sh) {
+  const a = BONES[BONE["thigh" + sd]].at, b = BONES[BONE["shin" + sd]].at;
+  const T = mul(R, mul(trans(a[0], a[1], a[2]), mul(rotXYZ(th[0], th[1], th[2]), trans(-a[0], -a[1], -a[2]))));
+  const S = mul(T, mul(trans(b[0], b[1], b[2]), mul(rotXYZ(sh[0], sh[1], sh[2]), trans(-b[0], -b[1], -b[2]))));
+  return S;
+}
+const ankleOf = (R, sd, th, sh) => apply(legM(R, sd, th, sh), BONES[FOOT_ROW[sd]].at);
+// how planted a foot is (1 = sole flat on the floor), from how high the lower of its heel and toe is
+function downness(M, sd) {
+  const F = M[FOOT_ROW[sd]], y = Math.min(apply(F, HEEL[sd])[1], apply(F, TOE[sd])[1]) - HEEL.A[1];
+  return 1 - sm((y - .008) / .06);
+}
+// (built as the move plays, a little ahead of the time asked for, so no single frame pays for the whole move)
+const LOCK_DT = 1 / 60, LOCK_SG = .07 / LOCK_DT, LOCK_R = Math.ceil(3 * LOCK_SG);
+const LOCK_G = [...Array(2 * LOCK_R + 1)].map((_, k) => Math.exp(-((k - LOCK_R) ** 2) / (2 * LOCK_SG * LOCK_SG)));
+function plants(m, t) {
+  const end = duration(m), dt = LOCK_DT, P = m._plants || (m._plants = { dt, n: Math.floor(end / dt + 1e-9) + 2, S: [],
+    A: { V: [], wr: [], lr: [], x: [], z: [], w: [], lift: [] }, B: { V: [], wr: [], lr: [], x: [], z: [], w: [], lift: [] } });
+  const n = P.n, S = P.S, need = Math.min(n - 1, Math.floor(Math.max(0, t) / dt) + 3), R = LOCK_R;
+  if (P.A.x.length > need) return P;
+  while (S.length < Math.min(n, need + R + 2)) {
+    const M = matrices(poseAt(m, Math.min(end, S.length * dt), 1, true, true));
+    S.push(["A", "B"].map(sd => [downness(M, sd), apply(M[BONE["shin" + sd]], BONES[FOOT_ROW[sd]].at)]));
+  }
+  ["A", "B"].forEach((sd, j) => {
+    const o = P[sd];
+    // (how fast the ankle is carried along the floor: a foot dragged that fast is really taking a step)
+    while (o.V.length < S.length && (o.V.length + 1 < S.length || S.length === n)) {
+      const i = o.V.length, a = S[Math.max(0, i - 1)][j][1], b = S[Math.min(n - 1, i + 1)][j][1];
+      o.V.push(Math.hypot(b[0] - a[0], b[2] - a[2]) / (2 * dt)); o.wr.push(S[i][j][0]); o.lr.push(.045 * sm((o.V[i] - .3) / .7) * S[i][j][0]);
+    }
+    // where the foot is pinned, as a sticky follower of the ankle: free, it keeps up with the ankle; planted, it stays
+    // where it is; and if the body pulls too far away for the leg, or drags the foot along fast, it lets go and follows
+    while (o.x.length <= need) {
+      const i = o.x.length;
+      if (!i) { o.ax = S[0][j][1][0]; o.az = S[0][j][1][2]; }
+      else for (let k = 1; k <= 4; k++) {
+        const u = k / 4, P0 = S[i - 1][j], P1 = S[i][j], w = P0[0] + (P1[0] - P0[0]) * u;
+        const rx = P0[1][0] + (P1[1][0] - P0[1][0]) * u, rz = P0[1][2] + (P1[1][2] - P0[1][2]) * u, d = Math.hypot(rx - o.ax, rz - o.az);
+        const v = o.V[i - 1] + (o.V[i] - o.V[i - 1]) * u;
+        const rate = 40 * (1 - w) * (1 - w) + 40 * sm((d - .1) / .15) + 40 * sm((v - .4) / .6), f = 1 - Math.exp(-rate * dt / 4);
+        o.ax += (rx - o.ax) * f; o.az += (rz - o.az) * f;
+      }
+      o.x.push(o.ax); o.z.push(o.az);
+      // (the grip itself eases on and off over a fraction of a second, so a lifting foot is let go gently)
+      let gw = 0, gl = 0, gs = 0;
+      for (let k = -R; k <= R; k++) { const g = LOCK_G[k + R], q = Math.max(0, Math.min(n - 1, i + k)); gw += g * o.wr[q]; gl += g * o.lr[q]; gs += g; }
+      o.w.push(gw / gs); o.lift.push(gl / gs);
+    }
+  });
+  return P;
+}
+// a sampled track at any time, smoothly (Catmull-Rom through the samples)
+function track(W, P, t) {
+  const n = P.n, x = t / P.dt, i = Math.max(0, Math.min(n - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - i));
+  const p0 = W[Math.max(0, i - 1)], p1 = W[i], p2 = W[i + 1], p3 = W[Math.min(n - 1, i + 2)];
+  return .5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+}
+function lockFeet(m, p, edge) {
+  const t = m._t, P = plants(m, t), M = matrices(p), R = M[BONE.root];
+  for (const sd of ["A", "B"]) {
+    const o = P[sd], th = (p["thigh" + sd] || [0, 0, 0]).slice(), sh = (p["shin" + sd] || [0, 0, 0]).slice();
+    const an = ankleOf(R, sd, th, sh), w = edge * sm((track(o.w, P, t) - .05) / .6);
+    const c = { x: track(o.x, P, t), z: track(o.z, P, t) };
+    if (!(w > 1e-4)) continue;
+    const goal = [an[0] + (c.x - an[0]) * w, an[1] + edge * track(o.lift, P, t), an[2] + (c.z - an[2]) * w];
+    // (kept within the leg's reach, softly: a pin the leg can't reach would lock the knee straight)
+    const ha = BONES[BONE["thigh" + sd]].at, hip = apply(R, ha), fa = BONES[FOOT_ROW[sd]].at, L = Math.hypot(ha[0] - fa[0], ha[1] - fa[1], ha[2] - fa[2]);
+    const dRaw = Math.hypot(an[0] - hip[0], an[1] - hip[1], an[2] - hip[2]), dGoal = Math.hypot(goal[0] - hip[0], goal[1] - hip[1], goal[2] - hip[2]);
+    const over = dGoal - Math.max(.95 * L, dRaw), dOk = over > 0 ? dGoal - over * over / (over + .03) : dGoal;
+    for (let k = 0; k < 3; k++) goal[k] = hip[k] + (goal[k] - hip[k]) * dOk / dGoal;
+    // damped Gauss-Newton on the hip's swing (forward, sideways) and the knee's bend
+    const get = q => ankleOf(R, sd, [q[0], th[1], q[1]], [q[2], sh[1], sh[2]]);
+    let q = [th[0], th[2], sh[0]];
+    for (let it = 0; it < 4; it++) {
+      const f = get(q), e = [goal[0] - f[0], goal[1] - f[1], goal[2] - f[2]];
+      if (Math.hypot(...e) < 2e-4) break;
+      const J = [0, 1, 2].map(j => { const d = q.slice(); d[j] += 1e-4; const g = get(d); return [(g[0] - f[0]) / 1e-4, (g[1] - f[1]) / 1e-4, (g[2] - f[2]) / 1e-4]; });
+      // solve (JᵀJ + λI) dq = Jᵀe
+      const A = [0, 1, 2].map(i => [0, 1, 2].map(j => J[i][0] * J[j][0] + J[i][1] * J[j][1] + J[i][2] * J[j][2] + (i === j ? 4e-3 : 0)));
+      const bv = [0, 1, 2].map(i => J[i][0] * e[0] + J[i][1] * e[1] + J[i][2] * e[2]);
+      const dq = solve3(A, bv), big = Math.max(...dq.map(Math.abs)), sc = big > .25 ? .25 / big : 1; q = q.map((v, i) => v + dq[i] * sc);
+      q[2] = Math.max(.02, q[2]);   // a knee doesn't bend backwards
+    }
+    // (never more than a modest change to the leg: past that, the pin gives way rather than wrench the knee)
+    const dev = Math.max(Math.abs(q[0] - th[0]), Math.abs(q[1] - th[2]), Math.abs(q[2] - sh[0])), give = dev > .5 ? .5 / dev : 1;
+    q = [th[0] + (q[0] - th[0]) * give, th[2] + (q[1] - th[2]) * give, sh[0] + (q[2] - sh[0]) * give];
+    p["thigh" + sd] = [q[0], th[1], q[1]]; p["shin" + sd] = [q[2], sh[1], sh[2]];
+  }
+}
+function solve3(A, b) {
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(A); if (Math.abs(D) < 1e-12) return [0, 0, 0];
+  return [0, 1, 2].map(k => det(A.map((row, i) => row.map((v, j) => j === k ? b[i] : v))) / D);
 }
 // a held prop that keeps its own line in space (the javelin): turn the wrist so the prop's long axis (+z) points along
 // m.aim(t), whatever the forearm is doing; blended in by m.aimW(t). Of the two wrist turns that point it

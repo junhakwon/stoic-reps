@@ -307,7 +307,7 @@ export function sportMoves(h) {
     const keys = [[0, R0], [1.0, MID]]; let t = 1.0;
     for (let i = 0; i < 6; i++) { keys.push([t + .45, P(MID, { at: [0, -.08, 0] })], [t + 1.0, turn(i % 2 ? -1 : 1)], [t + 1.3, turn(i % 2 ? -1 : 1)]); t += 1.3; }
     keys.push([t + .6, MID], [t + 1.7, R0]);
-    out.push({ name: "skiing", props: ["skis"], face: .35, keys });
+    out.push({ name: "skiing", glide: true, props: ["skis"], face: .35, keys });
   }
 
   // ---------- surfing: riding the face, pumping, a bottom turn, a snap off the top ----------
@@ -319,7 +319,7 @@ export function sportMoves(h) {
       thighA: [-.55, 0, .5], shinA: [1.2, 0, 0], thighB: B([-.3, 0, .55]), shinB: B([.9, 0, 0]) });
     const TOP = P(RIDE, { at: [.06, -.22, 0], root: [0, -.5, -.15], torso: [.4, .1, .2], head: [-.2, .2, 0], armA: [-1.3, 0, .3], foreA: [-.5, 0, 0], armB: B([-.3, 0, 1.1]), foreB: B([-.3, 0, 0]) });
     const keys = [[0, R0], [1.2, RIDE], [1.6, PUMP], [2.0, RIDE], [2.4, PUMP], [2.8, RIDE], [3.6, BOT], [4.1, BOT], [4.7, TOP], [5.1, TOP], [5.8, RIDE], [6.2, PUMP], [6.6, RIDE], [7.8, R0]];
-    out.push({ name: "surfing", props: ["surf"], face: .1, keys });
+    out.push({ name: "surfing", glide: true, props: ["surf"], face: .1, keys });
   }
 
   // ---------- skateboarding: two pushes, then an ollie ----------
@@ -335,7 +335,7 @@ export function sportMoves(h) {
     const to = 4.9;
     const keys = [[0, R0], [.9, ON], [1.3, PUSH1], [1.65, PUSH2], [2.0, PUSH1], [2.35, PUSH2], [2.7, RIDE], [3.6, RIDE], [4.3, CROUCH], [4.55, CROUCH], [to, POP], [to + .22, AIR], [to + .45, P(RIDE, { at: [0, .05, 0] })], [to + .62, LAND], [to + 1.4, RIDE], [to + 2.6, R0]];
     const deck = [0, 0, -.02];
-    out.push({ name: "skateboarding", props: ["skate"], face: .2, keys,
+    out.push({ name: "skateboarding", glide: true, props: ["skate"], face: .2, keys,
       hops: [[0, deck, to - .05, deck, 0], [to - .05, deck, to + .45, deck, .38]], ballSpin: [[0, [0, 0, 0]], [to - .05, [0, 0, 0]], [to + .05, [0, 0, .35]], [to + .3, [0, 0, -.05]], [to + .45, [0, 0, 0]]] });
   }
 
@@ -360,7 +360,7 @@ export function sportMoves(h) {
     const keys = [[0, R0], [1.2, GLIDE]]; let t = 1.6;
     for (let i = 0; i < 8; i++) { keys.push([t, push(i % 2 ? -1 : 1)], [t + .35, GLIDE]); t += .7; }
     keys.push([t + .7, P(GLIDE, { torso: [.6, 0, 0], at: [0, -.15, 0] })], [t + 1.9, R0]);
-    out.push({ name: "speed skating", props: ["blades"], face: .95, keys });
+    out.push({ name: "speed skating", glide: true, props: ["blades"], face: .95, keys });
   }
 
   // ---------- figure skating: a spiral, then a scratch spin that speeds up as the arms come in ----------
@@ -375,7 +375,7 @@ export function sportMoves(h) {
     while (t < 8.4) { const k = 1 - (t - 7.4), wt = 18 * k; ang += wt * .1; t += .1; keys.push([t, spinPose(Math.max(0, k), ang)]); }
     const fin = Math.ceil(ang / TAU) * TAU;
     keys.push([t + .6, P(spinPose(0, fin), { armA: [-.5, 0, 1.4], armB: B([-.5, 0, 1.4]), thighB: B([.4, 0, .2]), shinB: B([.1, 0, 0]) })], [t + 1.9, { root: [0, fin, 0] }]);
-    out.push({ name: "figure skating", props: ["blades"], face: .3, keys });
+    out.push({ name: "figure skating", glide: true, props: ["blades"], face: .3, keys });
   }
 
   // ---------- curling: the slide from the hack, the stone let go with a turn, and it slides on ----------
@@ -389,7 +389,7 @@ export function sportMoves(h) {
     const keys = [[0, R0], [1.2, HACK], [1.8, P(HACK, { at: [0, -.47, -.38], torso: [.62, 0, 0], head: [-.5, 0, 0] })], [2.4, BACK], [3.0, P(SLIDE, { at: [0, -.58, -.2] })], [rt, SLIDE], [4.5, P(SLIDE, { at: [0, -.6, .08], armA: [-1.3, 0, .05] })],
       [5.6, P(SLIDE, { at: [0, -.6, .1], armA: [-1.3, 0, .05] })], [6.8, P(HACK, { at: [0, -.3, .05], "~stone": 1 })], [7.4, P(R0, { "~stone": 0 })], [8.4, R0]];
     keys[1][1] = P(keys[1][1], { "~stone": 1 });
-    out.push({ name: "curling", props: ["broom"], face: .4, dist: 5.8, keys, hold: [[0, rt, "handA", HAND_A, [0, -.11, .06]]],
+    out.push({ name: "curling", glide: true, props: ["broom"], face: .4, dist: 5.8, keys, hold: [[0, rt, "handA", HAND_A, [0, -.11, .06]]],
       hops: [[rt, grip, rt + 3.2, [.25, .06, 6.5], 0]], ballSpin: [[0, [0, 0, 0]], [rt, [0, 0, 0]], [rt + 3.2, [0, 2.2, 0]]] });
   }
 
