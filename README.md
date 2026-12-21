@@ -62,7 +62,12 @@ weekly replay stop it. Off in More → Settings → Idle moves.
 The figure's muscles follow the anatomy (three-headed deltoids, fanned pecs and lats, a six-pack, obliques, serratus,
 the quads, hamstrings and calves), drawn as points strung along fibre lines on each muscle's surface and lit by a key light from above, so each muscle
 reads as its own bulge with shadow seams between them. Thin bright lines mark the tendons and landmarks (the abs' centre
-line and inscriptions, collarbones, the groin's V, kneecap tendons, Achilles, IT band). A faint skin shell, lit at its edges,
+line and inscriptions, collarbones, the groin's V, the chest's lower edge, the spine's groove, the shoulder blades, the
+quads' and hamstrings' seams, kneecap tendons, the calf's split, Achilles, IT band). The back adds infraspinatus, teres,
+rhomboids and erectors; the hips and legs the sartorius, tensor and peroneus. About 40,000 points; those in front of
+the body's centre glow brighter and those behind fade, for depth. Glossy highlights catch the curve of each muscle and baked shadow sits where surfaces turn into the body (inner arms
+and thighs, the flanks). The skin follows real contours (lofted through sections: the thigh full at the hip and slim at
+the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). A faint skin shell, lit at its edges,
 outlines the body from any angle.
 
 A first visit (nothing saved on the device) shows the app with sample data, so a shared link shows what it can do.

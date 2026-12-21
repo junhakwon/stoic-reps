@@ -52,7 +52,21 @@ const PARTS = [
   ...S2(s => ({ sp: [[s * .155, .47, -.04], [s * .14, .25, -.035]], r: .039, pk: .32, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ sp: [[s * .127, .37, -.03], [s * .13, .11, -.03]], r: .034, pk: .45, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ sp: [[s * .143, .45, .025], [s * .133, .12, .035]], r: .024, pk: .35, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
+  // the back in depth: infraspinatus over the shoulder blade, teres major under it, rhomboids from the spine,
+  // the erectors either side of it (core)
+  ...S2(s => ({ sp: [[s * .095, 1.43, -.117], [s * .225, 1.385, -.07]], r: .036, fd: .45, pk: .45, reg: 2, bn: "torso" })),
+  ...S2(s => ({ sp: [[s * .17, 1.335, -.085], [s * .255, 1.4, -.03]], r: .022, reg: 2, bn: "torso" })),
+  ...S2(s => fan(3, [s * .015, 1.52, -.112], [s * .015, 1.37, -.118], [s * .105, 1.44, -.118], .019, { fd: .4, reg: 2, bn: "torso" })).flat(),
+  ...S2(s => ({ sp: [[s * .042, .93, -.1], [s * .045, 1.38, -.122]], r: .03, fd: .65, pk: .4, reg: 5, br: .5, bn: "torso" })),
+  // arms: brachialis under the biceps, out to the side
+  ...S2(s => ({ sp: [[s * .3, 1.3, .015], [s * .325, 1.14, .03]], r: .024, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
+  // hips and legs: sartorius crossing the thigh, the tensor at the hip, peroneus down the outer shin
+  ...S2(s => ({ sp: [[s * .155, .95, .07], [s * .06, .5, .035]], r: .015, pk: .5, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .155, .97, .045], [s * .175, .82, .025]], r: .024, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .167, .45, -.005], [s * .158, .12, -.012]], r: .017, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
   // the rest (not a tracked group, a soft neutral glow): traps, neck, glutes, the head, hands and feet
+  ...S2(s => fan(3, [s * .01, 1.33, -.11], [s * .01, 1.2, -.1], [s * .12, 1.46, -.112], .018, { fd: .4, reg: NEUTRAL, w: .7, bn: "torso" })).flat(),
+  ...S2(s => ({ sp: [[s * .135, 1.0, -.045], [s * .175, .89, -.03]], r: .042, reg: NEUTRAL, w: .7, bn: "root" })),
   ...S2(s => fan(4, [s * .01, 1.66, -.045], [s * .01, 1.3, -.1], [s * .2, 1.52, -.04], .028, { fd: .5, reg: NEUTRAL, w: .7, br: .6, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .04, 1.69, .02], [s * .025, 1.53, .085]], r: .022, reg: NEUTRAL, w: .7, bn: "head" })),
   ...S2(s => ({ e: [s * .085, .9, -.085], r: [.085, .095, .068], reg: NEUTRAL, w: .8, bn: "root" })),
@@ -71,20 +85,42 @@ const LINES = [
   ...S2(s => ({ a: [s * .112, .505, .08], b: [s * .122, .41, .07], bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ a: [s * .13, .21, -.052], b: [s * .13, .065, -.035], bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ a: [s * .19, .84, -.005], b: [s * .165, .52, .01], bn: s > 0 ? "thighA" : "thighB" })),
+  // the back: the spine's groove, the shoulder blades' spines
+  { a: [0, 1.52, -.12], b: [0, .97, -.102], bn: "torso" },
+  ...S2(s => ({ a: [s * .075, 1.47, -.118], b: [s * .235, 1.52, -.055], bn: "torso" })),
+  // the chest's lower edge, the deltoid's front border, the biceps' outer edge
+  ...S2(s => ({ a: [s * .03, 1.3, .125], b: [s * .225, 1.37, .07], bn: "torso" })),
+  ...S2(s => ({ a: [s * .2, 1.5, .075], b: [s * .3, 1.3, .06], bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ a: [s * .31, 1.39, .02], b: [s * .336, 1.19, .03], bn: s > 0 ? "armA" : "armB" })),
+  // the thigh: rectus femoris between the vastus heads, the hamstrings' split; the calf's two heads
+  ...S2(s => ({ a: [s * .135, .82, .09], b: [s * .128, .58, .085], bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ a: [s * .068, .78, .075], b: [s * .09, .57, .08], bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ a: [s * .12, .83, -.088], b: [s * .122, .56, -.078], bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ a: [s * .126, .46, -.087], b: [s * .128, .29, -.074], bn: s > 0 ? "shinA" : "shinB" })),
 ].map(l => ({ ...l, r1: .0045, r2: .0045, line: true, n: Math.round(160 * Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]) / .2) }));
 // the skin: a faint shell over the whole body. Its points brighten where the surface turns away from you (a rim
 // light), which draws the figure's outline from any angle. Torso: a lofted oval (y, half-width, half-depth, z centre).
-const TORSO_SKIN = [[.86, .15, .1, -.01], [.95, .175, .115, 0], [1.05, .155, .11, .01], [1.15, .15, .115, .015], [1.28, .175, .125, .01], [1.4, .2, .125, 0], [1.5, .215, .11, -.01], [1.56, .16, .085, -.01]];
+const TORSO_SKIN = [[.86, .165, .105, -.01], [.92, .172, .112, 0], [.98, .158, .106, .006], [1.06, .142, .1, .012], [1.15, .15, .11, .015],
+  [1.25, .17, .12, .012], [1.35, .19, .125, .008], [1.43, .208, .12, 0], [1.49, .218, .108, -.01], [1.53, .195, .094, -.015], [1.57, .14, .08, -.015], [1.6, .075, .062, -.01]];
+// limbs, neck and head: lofted through real contours, [t along the bone, half-width, half-depth, forward offset]
+const LOFT = {
+  arm: [[0, .075, .07, 0], [.2, .068, .068, 0], [.45, .057, .062, .008], [.75, .05, .054, .004], [1, .045, .042, 0]],
+  fore: [[0, .044, .042, 0], [.2, .051, .046, 0], [.45, .043, .037, 0], [.75, .033, .027, 0], [1, .026, .02, 0]],
+  thigh: [[0, .095, .1, 0], [.15, .1, .1, .004], [.4, .089, .09, .008], [.7, .073, .075, .006], [.9, .058, .06, 0], [1, .052, .055, 0]],
+  shin: [[0, .052, .052, 0], [.15, .056, .062, -.012], [.3, .057, .066, -.018], [.55, .044, .048, -.01], [.8, .032, .033, 0], [1, .03, .034, .002]],
+  neck: [[0, .07, .058, -.01], [.35, .055, .054, 0], [1, .05, .052, .008]],
+  head: [[0, .03, .035, .045], [.08, .062, .07, .03], [.25, .078, .095, .012], [.55, .09, .107, 0], [.8, .078, .094, -.005], [.95, .046, .055, -.008], [1, .012, .015, -.008]],
+};
 const SKIN = [
-  { torso: TORSO_SKIN, n: 2600 },
-  { e: [0, 1.79, 0], r: [.108, .135, .12], bn: "head", n: 700 },
-  { a: [0, 1.55, -.005], b: [0, 1.69, .005], r1: .06, r2: .052, bn: "head", n: 200, open: true },
-  ...S2(s => ({ a: [s * .25, 1.46, 0], b: [s * .32, 1.15, 0], r1: .067, r2: .052, bn: s > 0 ? "armA" : "armB", n: 420, open: true })),
-  ...S2(s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], r1: .052, r2: .036, bn: s > 0 ? "foreA" : "foreB", n: 340, open: true })),
-  ...S2(s => ({ e: [s * .386, .84, .05], r: [.033, .058, .026], bn: s > 0 ? "foreA" : "foreB", n: 120 })),
-  ...S2(s => ({ a: [s * .1, .9, .005], b: [s * .12, .49, .01], r1: .098, r2: .068, bn: s > 0 ? "thighA" : "thighB", n: 620, open: true })),
-  ...S2(s => ({ a: [s * .12, .49, -.01], b: [s * .13, .09, -.01], r1: .066, r2: .04, bn: s > 0 ? "shinA" : "shinB", n: 440, open: true })),
-  ...S2(s => ({ e: [s * .13, .04, .05], r: [.045, .034, .095], bn: s > 0 ? "shinA" : "shinB", n: 140 })),
+  { torso: TORSO_SKIN, n: 2900 },
+  { a: [0, 1.655, 0], b: [0, 1.935, 0], loft: LOFT.head, bn: "head", n: 900 },
+  { a: [0, 1.54, -.01], b: [0, 1.7, .005], loft: LOFT.neck, bn: "head", n: 260 },
+  ...S2(s => ({ a: [s * .25, 1.47, 0], b: [s * .32, 1.15, 0], loft: LOFT.arm, bn: s > 0 ? "armA" : "armB", n: 480 })),
+  ...S2(s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], loft: LOFT.fore, bn: s > 0 ? "foreA" : "foreB", n: 380 })),
+  ...S2(s => ({ e: [s * .386, .84, .05], r: [.033, .058, .026], bn: s > 0 ? "foreA" : "foreB", n: 140 })),
+  ...S2(s => ({ a: [s * .1, .92, .005], b: [s * .12, .49, .01], loft: LOFT.thigh, bn: s > 0 ? "thighA" : "thighB", n: 720 })),
+  ...S2(s => ({ a: [s * .12, .49, -.005], b: [s * .13, .075, -.005], loft: LOFT.shin, bn: s > 0 ? "shinA" : "shinB", n: 520 })),
+  ...S2(s => ({ e: [s * .13, .04, .05], r: [.045, .034, .095], bn: s > 0 ? "shinA" : "shinB", n: 160 })),
 ];
 // things the figure holds, hits or hangs from during its idle moves (core/moves.js). Hand-held ones ride the "prop"
 // bone (hand A, the wrist); thrown and kicked ones ride the free "ball" bone, modelled around the origin.
@@ -121,13 +157,13 @@ function buildFigure(total) {
   // share the muscles' particles by volume (a spindle is about half a cylinder)
   const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : .5 * 3.14 * p.r * p.r * (p.fw || 1) * (p.fd || 1) * len(p.sp[0], p.sp[1]));
   const wt = PARTS.map((p, i) => Math.pow(vol[i], .72) * (p.w || 1.25)), sum = wt.reduce((a, b) => a + b, 0);
-  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], bone2 = [], wgt = [], prop = [], skin = []; const anchors = REG.map(() => []);
+  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], bone2 = [], wgt = [], prop = [], skin = [], ao = []; const anchors = REG.map(() => []);
   // how crowded each part is (particles per volume, relative to the median): crowded parts get dimmer points so heat,
   // not part size, decides how bright a region looks
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
   const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3(), U = new T.Vector3(), W = new T.Vector3();
   const all = [...PARTS.map((p, i) => ({ p, n: Math.round(total * wt[i] / sum), dn: Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))) })),
-    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: p.n, dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
+    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: Math.round(p.n * 1.4), dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
   for (const { p, n, dn } of all) {
     if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
     // a spindle's frame: its axis, and two directions across it (u faces out of the body where it can)
@@ -141,20 +177,29 @@ function buildFigure(total) {
     for (let k = 0; k < n; k++) {
       const shell = Math.random() < .78, s = shell ? .84 + .16 * Math.random() : Math.cbrt(Math.random()) * .84;
       d.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize();
-      let bn = p.bn;
+      let bn = p.bn, rrv = 1;
       if (p.torso) {   // the torso's skin, lofted through its outline
         const T0 = p.torso, y = T0[0][0] + Math.random() * (T0[T0.length - 1][0] - T0[0][0]), th = Math.random() * 6.2832;
         let m = 0; while (m < T0.length - 2 && y > T0[m + 1][0]) m++;
         const f = (y - T0[m][0]) / (T0[m + 1][0] - T0[m][0]), L2 = (c) => T0[m][c] + (T0[m + 1][c] - T0[m][c]) * f;
         v.set(Math.cos(th) * L2(1), y, L2(3) + Math.sin(th) * L2(2)); q.set(Math.cos(th) / L2(1), 0, Math.sin(th) / L2(2)).normalize();
         bn = y > 1.02 ? "torso" : "root";
+      } else if (p.loft) {   // a lofted limb: elliptical sections through its contour, denser where it is wider
+        const Lp = p.loft, A = p.a, Bv = p.b; ax.set(Bv[0] - A[0], Bv[1] - A[1], Bv[2] - A[2]); const LL = ax.length(); ax.normalize();
+        U.set(0, 0, 1).cross(ax); if (U.lengthSq() < 1e-6) U.set(1, 0, 0); U.normalize(); W.crossVectors(ax, U).normalize(); if (W.z < 0) W.negate();
+        const at = t => { let m = 0; while (m < Lp.length - 2 && t > Lp[m + 1][0]) m++; const f = (t - Lp[m][0]) / (Lp[m + 1][0] - Lp[m][0]); return [1, 2, 3].map(c => Lp[m][c] + (Lp[m + 1][c] - Lp[m][c]) * f); };
+        const rmax = Math.max(...Lp.map(x => Math.max(x[1], x[2])));
+        let t, sec; do { t = Math.random(); sec = at(t); } while (Math.random() > (sec[0] + sec[1]) / (2 * rmax));
+        const th = Math.random() * 6.2832, c = Math.cos(th), sn = Math.sin(th);
+        v.set(A[0], A[1], A[2]).addScaledVector(ax, t * LL).addScaledVector(U, c * sec[0]).addScaledVector(W, sn * sec[1] + sec[2]);
+        q.copy(U).multiplyScalar(c / sec[0]).addScaledVector(W, sn / sec[1]).normalize();
       } else if (p.sp) {   // a muscle belly: most points on its fibres, the rest filling it
         const [a, b] = p.sp, pk = p.pk || .5, prof = t => Math.pow(Math.sin(Math.PI * (t < pk ? .5 * t / pk : .5 + .5 * (t - pk) / (1 - pk))), .65);
         let t; do t = Math.random(); while (Math.random() > prof(t) * .9 + .1);
         let ph, rr;
         if (Math.random() < .8) { const st = strands[(Math.random() * strands.length) | 0]; ph = st.ph + (Math.random() - .5) * .05; rr = st.rr; }
         else { ph = Math.random() * 6.2832; rr = Math.random() < .8 ? .88 + .12 * Math.random() : Math.sqrt(Math.random()) * .88; }
-        const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
+        rrv = rr; const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
         v.set(a[0] + ax.x * t * L, a[1] + ax.y * t * L, a[2] + ax.z * t * L).addScaledVector(U, cu * rr).addScaledVector(W, cw * rr);
         q.copy(U).multiplyScalar(Math.cos(ph)).addScaledVector(W, Math.sin(ph)).normalize();
       } else if (p.ring || p.disk) {   // a racket's frame (an oval in its y-z plane) or a flat oval: its strings, the water
@@ -183,6 +228,16 @@ function buildFigure(total) {
         const ww = .5 * (1 - smooth01(dd / JOINT_R)); if (ww > w) { w = ww; b2 = other; }
       }
       pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin || p.line ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : p.line ? 2 : 0);
+      // ambient occlusion (baked): surfaces that face into the body (inner arms and thighs, the flanks under the arms)
+      // and points filling a muscle's inside sit in shadow, so the outer bellies stand out
+      let o = 1;
+      if (!p.prop && !p.skin && !p.line) {
+        const side = Math.sign(v.x) || 1;
+        if (/^(arm|fore|thigh|shin)/.test(bn)) o -= .55 * Math.max(0, -q.x * side);
+        else if (Math.abs(v.x) > .12 && v.y > 1.02 && v.y < 1.46) o -= .5 * Math.max(0, q.x * side);
+        if (rrv < .85) o *= .55;
+      }
+      ao.push(o);
       tier.push(p.prop || p.skin || p.line ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
     }
   }
@@ -191,7 +246,7 @@ function buildFigure(total) {
   const pn = pos.length / 3, ord = [...Array(pn).keys()];
   for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
   const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin].map(a => mix(a, 1));
+  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao].map(a => mix(a, 1));
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -205,6 +260,7 @@ function buildFigure(total) {
   g.setAttribute("aW", new T.Float32BufferAttribute(wgt, 1));
   g.setAttribute("aProp", new T.Float32BufferAttribute(prop, 1));
   g.setAttribute("aSkin", new T.Float32BufferAttribute(skin, 1));
+  g.setAttribute("aAO", new T.Float32BufferAttribute(ao, 1));
   return { geo: g, anchors, count: pos.length / 3 };
 }
 
@@ -215,7 +271,7 @@ uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGl
 uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uPropV[NPROP];
 uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
-attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aBone2, aW, aProp, aSkin;
+attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aBone2, aW, aProp, aSkin, aAO;
 varying vec3 vCol; varying float vA;
 void main() {
   int r = int(aReg + .5);
@@ -259,9 +315,16 @@ void main() {
   vec3 Lk = normalize(vec3(-.45, .8, .5));
   float lam = max(0., dot(nv, Lk)), lit = lam * lam * (3. - 2. * lam);
   float facing = dot(nv, normalize(-mv.xyz));
-  vA *= ((.18 + 1.45 * lit) + .45 * rim) * (.35 + .65 * smoothstep(-.35, .15, facing));
-  vCol = mix(vCol * .55, vCol * 1.1 + .05, lit);
-  sz *= .8 + .35 * lit;
+  vA *= 1.35 * ((.14 + 1.6 * pow(lit, 1.25)) + .5 * rim) * (.35 + .65 * smoothstep(-.35, .15, facing));
+  vCol = mix(vCol * .4, vCol * 1.15 + .06, lit);
+  sz *= .75 + .45 * lit;
+  // a glossy highlight where the curve of a muscle catches the light, and the baked shadow where it turns inward
+  float spec = pow(max(dot(nv, normalize(Lk + normalize(-mv.xyz))), 0.), 16.);
+  vA = vA * aAO + .6 * spec * show * aAO; vCol = mix(vCol * (.7 + .3 * aAO), vec3(1.), .55 * spec); sz *= 1. + .45 * spec;
+  // depth: points in front of the body's centre glow brighter and larger, points behind it fade, so each muscle's
+  // curve and the body's volume read in 3D
+  float cz = -(modelViewMatrix * vec4(0., 0., 0., 1.)).z, dz = clamp((cz + mv.z) / .16, -1., 1.);
+  vA *= .78 + .42 * dz; sz *= .92 + .14 * dz;
   // tendons and landmarks: thin, steady, bright lines
   if (aSkin > 1.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));   // hidden when it faces away
     vCol = mix(uCalm, vec3(1.), .55); vA = (.35 + .5 * lit + .3 * rim) * (.85 + .15 * tw) * face; sz = .75; }
@@ -273,6 +336,7 @@ void main() {
   // props: their own colour (white, ember or calm), steady and solid
   if (aProp > .5) { vCol = aBreath > 1.5 ? uCalm : aBreath > .5 ? uEmber : mix(uCalm, uHot, .75); vA = show * (.85 + spark * .3) * tw * pv * aDens; sz = 1.5 + spark; }
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
+  if (aProp < .5) sz *= .88;   // a dense figure: finer, fainter points add up to a sharper image
   vA *= uFade;
   gl_PointSize = show * uPx * uSize * sz / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -382,7 +446,7 @@ export function init(canvas, opts = {}) {
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(34, 1, .05, 60);
   group = new T.Group(); scene.add(group);
-  const f = buildFigure(24000); restAnchors = f.anchors; anchors = restAnchors.map(a => a.map(v => v.clone())); figCount = f.count;
+  const f = buildFigure(40000); restAnchors = f.anchors; anchors = restAnchors.map(a => a.map(v => v.clone())); figCount = f.count;
   const arr = n => new Array(9).fill(n);
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
@@ -741,9 +805,15 @@ function drawLens() {
     for (const v of a) { const p = project(v); if (!best || p.z < best.z) best = p; }
     return { i, right: best.x > innerWidth / 2, x: best.x, y: best.y - sr.top };
   });
+  // keep the two columns even: a side with too many sends the tags nearest the middle across
+  for (;;) {
+    const r = pos.filter(p => p.right), l = pos.filter(p => !p.right), big = r.length > l.length + 1 ? r : l.length > r.length + 1 ? l : null;
+    if (!big) break;
+    big.sort((a, b) => Math.abs(a.x - innerWidth / 2) - Math.abs(b.x - innerWidth / 2))[0].right = big !== r;
+  }
   for (const side of [false, true]) {
     const g = pos.filter(p => p.right === side).sort((a, b) => a.y - b.y);
-    let y = top; for (const p of g) { p.y = Math.max(p.y, y); y = p.y + H; }
+    let y = top; for (const p of g) { const h = Math.max(H, (tags[p.i] && tags[p.i].offsetHeight || 0) + 4); p.y = Math.max(p.y, y + h / 2 - H / 2); y = p.y + h; }
     let over = g.length ? g[g.length - 1].y - (bottom - H / 2) : 0;   // pushed past the bottom: shift the column up
     if (over > 0) for (const p of g) p.y = Math.max(top, p.y - over);
   }
