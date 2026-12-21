@@ -31,7 +31,7 @@ export const BONES = [
 export const BONE = Object.fromEntries(BONES.map((b, i) => [b.n, i]));
 export const HAND_A = [.386, .84, .05], HAND_B = [-.386, .84, .05], FOOT_A = [.13, .04, .08];
 // the props (core.js builds their particles); index = id in the shader
-export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water"];
+export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water", "barbell", "bbsq"];
 export const PROP = Object.fromEntries(PROPS.map((n, i) => [n, i]));
 // skin blending: each joint softens over this radius, so a bent elbow or knee stays one continuous shape
 export const JOINT_R = .085;
@@ -110,6 +110,29 @@ const PULL = {
 const SQ = {
   down: P(sym({ thigh: [-1.4, 0, .12], shin: [1.5, 0, 0], arm: [-1.45, 0, -.05] }), { at: [0, -.33, -.36], torso: [.55, 0, 0], head: [-.4, 0, 0] }),
 };
+// barbell lifts (poses solved so the feet stay planted and the hands land on the bar; arms move only about x, so
+// both hands stay level and one bar held in hand A reaches hand B)
+const dlPose = (t, th, sh, dy, dz) => P(sym({ thigh: [th, 0, 0], shin: [sh, 0, 0], arm: [-t, 0, 0] }), { at: [0, dy, dz], torso: [t, 0, 0], head: [-t * .55, 0, 0] });
+const DL = { floor: dlPose(1.239, -1.226, 1.208, -.279, -.397), knee: dlPose(.67, -1.139, 1.415, -.237, -.252), top: dlPose(.013, -.205, .402, -.001, .004) };
+const BB_ARMS = P({ armA: [.246, 0, .237], foreA: [-3.419, .082, 0] }, { armB: B([.246, 0, .237]), foreB: B([-3.419, .082, 0]) });
+const BSQ = {
+  stand: P(BB_ARMS, sym({ thigh: [-.05, 0, .1], shin: [.1, 0, 0] }), { at: [0, -.01, 0], torso: [.08, 0, 0], head: [-.08, 0, 0] }),
+  down: P(SQ.down, BB_ARMS, { torso: [.78, 0, 0], head: [-.62, 0, 0] }),
+};
+function deadliftKeys() {
+  const k = [[0, P(R0, { "~barbell": 0 })], [1.3, P(DL.floor, { "~barbell": 1 })], [1.8, DL.floor]];
+  let t = 1.8;
+  for (let i = 0; i < 3; i++) { k.push([t + .75, DL.knee], [t + 1.45, DL.top], [t + 2.0, DL.top], [t + 2.65, DL.knee], [t + 3.25, DL.floor], [t + 3.7, DL.floor]); t += 3.7; }
+  k.push([t + .5, P(DL.floor, { "~barbell": 0 })], [t + 1.7, R0]);
+  return k;
+}
+function backSquatKeys() {
+  const k = [[0, P(R0, { "~bbsq": 0 })], [1.2, P(BSQ.stand, { "~bbsq": 1 })], [1.6, BSQ.stand]];
+  let t = 1.6;
+  for (let i = 0; i < 3; i++) { k.push([t + 1.4, BSQ.down], [t + 1.8, BSQ.down], [t + 2.9, BSQ.stand], [t + 3.4, BSQ.stand]); t += 3.4; }
+  k.push([t + .6, P(BSQ.stand, { "~bbsq": 0 })], [t + 1.8, R0]);
+  return k;
+}
 
 // a whole pose mirrored: side A <-> side B (a run's left stride from its right)
 export function mirrorPose(o) {
@@ -298,6 +321,8 @@ export const MOVES = [
   { name: "legstretch", face: .7, keys: [[0, R0], [1.1, LEG.quadA], [2.8, LEG.quadA], [3.6, R0], [4.4, LEG.quadB], [6.1, LEG.quadB], [7.1, R0], [8.3, LEG.fold], [10, LEG.fold], [11.2, R0], [12.2, LEG.lungeA], [13.4, LEG.lungeA], [14.6, LEG.lungeB], [15.8, LEG.lungeB], [17, R0]] },
   { name: "pullup", props: ["bar"], face: .1, keys: [[0, R0], [1, PULL.hang], [1.6, PULL.hang], [2.5, PULL.top], [2.9, PULL.top], [3.8, PULL.hang], [4.1, PULL.hang], [5, PULL.top], [5.4, PULL.top], [6.3, PULL.hang], [6.6, PULL.hang], [7.5, PULL.top], [7.9, PULL.top], [8.9, PULL.hang], [9.3, PULL.hang], [10.3, R0]] },
   { name: "squat", face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
+  { name: "deadlift", face: 1.05, keys: deadliftKeys() },
+  { name: "backsquat", face: .7, keys: backSquatKeys() },
   { name: "track", face: 1.15, keys: trackKeys() },
   { name: "swimming", face: .6, dist: 6.2, keys: swimKeys() },
   { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },

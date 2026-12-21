@@ -48,7 +48,8 @@ More → Look → Living Core off, Train shows the flat screen with the same num
 
 ### Idle moves
 
-Left alone for a few seconds, the figure plays: a baseball swing, a golf swing, stretches, pull-ups, squats, and sport
+The figure plays from the moment the app opens, resting 2.5 s between moves: a baseball swing, a golf swing, stretches,
+pull-ups, squats, a barbell deadlift and back squat, and sport
 routines: a track sprint, freestyle swimming, a javelin throw, boxing, soccer keepy-uppies and a shot, a football throw,
 tennis strokes. It has a light skeleton (`core/moves.js`, pure math, tested in `tests/moves.test.mjs`): poses are
 interpolated with monotone cubic curves, hands, head and shins follow through slightly late, and balls fly real
@@ -58,6 +59,9 @@ logging or the weekly replay stop it at once. Off in More → Settings → Idle 
 The figure's muscles follow the anatomy (three-headed deltoids, fanned pecs and lats, a six-pack, obliques, serratus,
 the quads, hamstrings and calves), drawn as points strung along fibre lines. A faint skin shell, lit at its edges,
 outlines the body from any angle.
+
+A first visit (nothing saved on the device) shows the app with sample data, so a shared link shows what it can do.
+Nothing is saved while it shows; the first real log, an import or "Start fresh" clears it. `?demo=1` forces it.
 
 The bare Core ("Just the Core") is the home screen. Coming back after 5 minutes away returns to it.
 

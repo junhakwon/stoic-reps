@@ -62,9 +62,41 @@ function defaults() {
 }
 
 // ---------- storage ----------
+// a first visit (nothing saved on this device): show the app with sample data. Nothing is saved while it shows; the
+// first real log (a set, run, workout or import) or "Start fresh" clears the samples and starts the visitor's own data.
+let DEMO = false;
 let S = load();
+function sampleData() {
+  const s = defaults(), day = 864e5, now = Date.now();
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const at = (d, h) => { const x = new Date(now - d * day); x.setHours(h, Math.floor(rnd() * 50), 0, 0); return Math.min(x.getTime(), now - 3600e3); };
+  for (let d = 70; d >= 0; d--) {
+    const wk = (70 - d) / 70, dow = new Date(now - d * day).getDay(), add = (ex, reps, n, h, kg = 0, v = 0) => {
+      for (let i = 0; i < n; i++) s.sets.push({ t: at(d, h) + i * 150e3, ex, reps: Math.max(1, Math.round(reps - i * rnd() * 2)), kg, v });
+    };
+    if (d % 7 === 3) continue;
+    if (dow === 1 || dow === 4) { add("pullup", 9 + wk * 6 + rnd() * 2, 4, 18, dow === 4 && wk > .5 ? 10 : 0); add("kneeraise", 12 + wk * 4, 3, 18); }
+    if (dow === 2 || dow === 5) { add("pushup", 18 + wk * 12 + rnd() * 3, 4, 7, 0, wk > .6 ? 1 : 0); add("lsit", 10 + wk * 12, 3, 7, 0, wk > .7 ? 1 : 0); }
+    if (dow === 3 || dow === 6) { add("squat", 15 + wk * 10, 4, 19); add("lunge", 10 + wk * 4, 3, 19); if (wk > .4) add("legraise", 7 + wk * 5, 3, 19); }
+    if (dow === 0 || dow === 3) { const km = 5 + rnd() * 4 + wk * 2, dur = km * (330 - wk * 25 + rnd() * 20);
+      s.runs.push({ t: at(d, 8), dur: Math.round(dur), dist: Math.round(km * 1000), kcal: Math.round(km * 68), avgHr: Math.round(152 - wk * 6 + rnd() * 6), maxHr: 178, sport: "run", src: "hand" }); }
+    if (dow === 6 && d % 14 === 6) s.runs.push({ t: at(d, 10), dur: 5400, dist: 9200, kcal: 820, avgHr: 158, maxHr: 186, sport: "soccer", src: "hand" });
+    if (dow === 5 && wk > .5) s.runs.push({ t: at(d, 12), dur: 1800, dist: 1200, kcal: 300, avgHr: 135, maxHr: 160, sport: "swim", src: "hand" });
+    if (d % 7 === 0) s.body[(x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`)(new Date(now - d * day))] = Math.round((70 - wk * 2.5) * 10) / 10;
+  }
+  s.sets.sort((a, b) => a.t - b.t); s.runs.sort((a, b) => a.t - b.t);
+  s.settings.uiV = 1; s.settings.lookV = 1; s.settings.look = "void";
+  return fillIn(s);
+}
+function leaveDemo() {
+  if (!DEMO) return;
+  DEMO = false; S = fillIn(defaults()); S.settings.uiV = 1; S.settings.lookV = 1; memoBox.clear(); save();
+  document.documentElement.classList.remove("demo");
+}
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return fillIn(Object.assign(defaults(), JSON.parse(raw))); } catch (e) {}
+  const q = new URLSearchParams(location.search).get("demo");
+  if (q === "1" || (q !== "0" && !navigator.webdriver)) { DEMO = true; document.documentElement.classList.add("demo"); return sampleData(); }
   return defaults();
 }
 function fillIn(s) {
@@ -77,7 +109,7 @@ function fillIn(s) {
   if (!Array.isArray(s.wods)) s.wods = [];
   return s;
 }
-function save() { memoBox.clear(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save on this device", true); } }
+function save() { memoBox.clear(); if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save on this device", true); } }
 // results of the heavier calculations, kept until the data changes (save) or the screen is drawn again (render)
 const memoBox = new Map();
 function memo(key, fn) { if (memoBox.has(key)) return memoBox.get(key); const v = fn(); memoBox.set(key, v); return v; }
@@ -312,6 +344,7 @@ function suitUp(n) {
   clearTimeout(suitT); suitT = setTimeout(() => { el.hidden = true; }, 2600);
 }
 function logSet(set) {
+  leaveDemo();
   const pv = QUICK_VAR.includes(set.ex) ? (set.v || 0) : 0, prBw = maxBw(set.ex, pv);
   const prior = setsOf(set.ex).filter(s => (s.v || 0) === (set.v || 0));
   const before = streak(), first = !logDay && !activeDays().has(dayKey());
@@ -784,6 +817,7 @@ function openRunSheet() {
   $("#modal").hidden = false;
 }
 function addRun(r) {
+  leaveDemo();
   // the same run again: a Garmin file (exact) replaces an Apple Health or by-hand entry (approximate); otherwise it's a repeat
   // the same activity again (same sport, starting within 5 minutes or overlapping in time); a swim never duplicates a match
   const FILE = ["fit", "gpx", "tcx"], same = x => (x.sport || "run") === (r.sport || "run") || x.sport === "activity" || r.sport === "activity";
@@ -1509,6 +1543,7 @@ function wodSave() {
   const vol = wodVolume(w, res), load = wodLoad(vol), prev = wodBest(w.id, sc);
   const before = streak(), t0 = Math.min(run.t0, Date.now());
   const x = { t: Date.now(), t0, id: w.id, scale: sc, fmt: w.fmt, res, vol, load };
+  if (DEMO) { leaveDemo(); render(); }
   S.wods.push(x);
   const d = wodDay(); delete d.wodRun; d.wodId = w.id; delete d.wodMore; wodPending = null; wodCancelArm = false;
   clearInterval(wodT); keepAwake(false); save();
@@ -1926,6 +1961,7 @@ async function importGarminBatch(txt) {
   if (!blocks.length) { toast("Nothing from Garmin on the clipboard. Run the Garmin shortcut again.", true); return; }
   toast("Reading " + blocks.length + " Garmin activit" + (blocks.length === 1 ? "y" : "ies") + "…");
   const parsed = await Promise.all(blocks.map(b => { try { return Garmin.parse("garmin.zip", b64bytes(b).buffer).catch(() => null); } catch (e) { return Promise.resolve(null); } }));
+  if (DEMO && parsed.some(Boolean)) leaveDemo();
   const FILE = ["fit", "gpx", "tcx"], added = [], skip = { have: 0, other: 0, bad: 0 }, before = streak();
   for (const r of parsed) {
     if (!r) { skip.bad++; continue; }
@@ -2645,6 +2681,7 @@ document.addEventListener("click", e => {
   if (d.act === "dive-exit") { if (coreMod) coreMod.exitDive(); return; }
   if (d.act === "sky-open") { openSkyView(); return; }
   if (d.act === "ph-sky") { tab = "home"; render(); window.scrollTo(0, 0); setTimeout(openSkyView, 350); return; }
+  if (d.act === "demo-fresh") { leaveDemo(); render(); syncCore(); toast("Fresh start. Your first set makes it yours."); return; }
   if (d.act === "bare-more") { bareOpen = true; syncCore(); haptic(); return; }
   if (d.act === "bare-less") { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }
   if (d.act === "replay" || d.act === "replay-again") { startReplay(); return; }
@@ -2752,7 +2789,7 @@ document.addEventListener("change", e => {
     t.files[0].text().then(txt => {
       const j = JSON.parse(txt);
       if (!j || !Array.isArray(j.sets) || !j.settings) throw new Error("not an Unbothered (Stoic Reps) backup");
-      S = fillIn(Object.assign(defaults(), j)); save(); toast(`Imported ${S.sets.length} sets`); render();
+      DEMO = false; document.documentElement.classList.remove("demo"); S = fillIn(Object.assign(defaults(), j)); save(); toast(`Imported ${S.sets.length} sets`); render();
     }).catch(err => toast("Import failed: " + err.message, true));
     return;
   }

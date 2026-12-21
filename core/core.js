@@ -93,6 +93,11 @@ const PROP_GEO = [
   { e: atB(0, -.01, .03), r: [.062, .072, .072], prop: "gloves", bn: "foreB", n: 360, tint: 1 },
   { e: [0, 0, 0], r: [.04, .04, .04], prop: "tball", bn: "ball", n: 140, tint: 1 },
   { e: [0, 0, 0], r: [.05, .05, .095], prop: "ffly", bn: "ball", n: 300, tint: 1 },
+  // the deadlift's bar rides hand A and reaches across to hand B; the back squat's rests on the shoulders (torso)
+  { a: at(.36, 0, 0), b: at(-1.132, 0, 0), r1: .016, r2: .016, prop: "barbell", bn: "prop", n: 520 },
+  ...[.25, -1.022].flatMap(x => [{ ring: at(x, 0, 0), R: [.225, .225], prop: "barbell", bn: "prop", n: 300 }, { disk: at(x, 0, 0), R: [.215, .215], prop: "barbell", bn: "prop", n: 260, alpha: .4, tint: 1 }]),
+  { a: [.76, 1.5, -.12], b: [-.76, 1.5, -.12], r1: .016, r2: .016, prop: "bbsq", bn: "torso", n: 520 },
+  ...[.65, -.65].flatMap(x => [{ ring: [x, 1.5, -.12], R: [.225, .225], prop: "bbsq", bn: "torso", n: 300 }, { disk: [x, 1.5, -.12], R: [.215, .215], prop: "bbsq", bn: "torso", n: 260, alpha: .4, tint: 1 }]),
   { disk: [0, 1.03, -.05], R: [.8, 1.5], plane: "xz", prop: "water", bn: "world", n: 1600, alpha: .3, tint: 2 },
 ];
 const HEART = new T.Vector3(.06, 1.38, .07);
@@ -414,7 +419,7 @@ export function diving() { return mode !== "core"; }
 // while logging: turn the figure to show these muscles and frame them at height y (px from the top); null to let go
 let focus = null, focusOff = 0;
 export function setFocus(ms, y) {
-  if (!ms || !ms.length) { focus = null; view.distTo = 5; view.idleAt = performance.now(); return; }
+  if (!ms || !ms.length) { if (focus) { view.distTo = 5; view.idleAt = performance.now(); } focus = null; return; }
   const back = ms[0] === "lats";   // lats are on the back: turn around
   focus = { regs: ms.map(m => REG.indexOf(m)).filter(i => i >= 0), y, rot: back ? Math.PI : 0 };
   view.vrot = 0; view.distTo = 3.7; start();
@@ -537,8 +542,8 @@ export function movesPlayed() { return act.count || 0; }
 export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
 function moveFrame(now, dt) {
   const busy = !movesOn || !!focus || lensOn || sel >= 0 || view.hold || P.size > 0 || cineT >= 0;
-  if (busy) act.next = Math.max(act.next, now + 6000);
-  if (!act.m && !busy && now > act.next && now - view.idleAt > 5000) {
+  if (busy) act.next = Math.max(act.next, now + 2500);
+  if (!act.m && !busy && now > act.next && now - view.idleAt > 2500) {
     if (!act.order.length) act.order = MOVES.map((_, i) => i).sort(() => Math.random() - .5);
     act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false; act.count = (act.count || 0) + 1;
   }
@@ -546,7 +551,7 @@ function moveFrame(now, dt) {
   act.amt += ((act.m && !busy ? 1 : 0) - act.amt) * Math.min(1, dt * (busy ? 7 : 3));
   if (act.m) {
     if (!act.hold) act.t += dt;
-    if (act.t >= duration(act.m) || (busy && act.amt < .02)) { act.m = null; act.amt = 0; act.next = now + 7000 + Math.random() * 6000; }
+    if (act.t >= duration(act.m) || (busy && act.amt < .02)) { act.m = null; act.amt = 0; act.next = now + 2500; }   // a 2.5 s rest, then the next move
   }
   const pose = act.m ? poseAt(act.m, act.t, act.amt) : {}, M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
