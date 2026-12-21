@@ -18,13 +18,20 @@ const S2 = (f) => [f(1), f(-1)];   // a part on both sides of the body
 const fan = (n, o1, o2, ins, r, extra) => [...Array(n)].map((_, k) => { const t = n > 1 ? k / (n - 1) : .5;
   return { sp: [o1.map((x, i) => x + (o2[i] - x) * t), ins], r, ...extra }; });
 const PARTS = [
-  // shoulders: the deltoid's three heads capping the joint
-  ...S2(s => ({ sp: [[s * .165, 1.525, .065], [s * .305, 1.31, .045]], r: .042, fd: .8, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
-  ...S2(s => ({ sp: [[s * .225, 1.545, 0], [s * .312, 1.3, .005]], r: .05, fd: .85, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
-  ...S2(s => ({ sp: [[s * .17, 1.52, -.07], [s * .3, 1.32, -.035]], r: .04, fd: .8, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
-  // chest: the pectoral fans from the sternum and collarbone into the upper arm
-  ...S2(s => fan(6, [s * .02, 1.27, .115], [s * .02, 1.47, .1], [s * .245, 1.405, .06], .03, { fd: .55, pk: .4, reg: 1, br: 1, bn: "torso" })).flat(),
-  ...S2(s => fan(3, [s * .05, 1.505, .085], [s * .15, 1.52, .07], [s * .25, 1.41, .06], .028, { fd: .55, pk: .45, reg: 1, br: 1, bn: "torso" })).flat(),
+  // shoulders: the deltoid's three heads, each a fan of fibres from the collarbone, the acromion and the shoulder
+  // blade's spine, converging on the arm (a rounded cap with a seam between the heads)
+  ...S2(s => fan(4, [s * .12, 1.545, .08], [s * .2, 1.56, .055], [s * .305, 1.315, .05], .024, { fd: .75, pk: .38, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
+  ...S2(s => fan(4, [s * .2, 1.565, .035], [s * .245, 1.55, -.025], [s * .315, 1.305, .008], .027, { fd: .85, pk: .36, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
+  ...S2(s => fan(4, [s * .105, 1.515, -.095], [s * .21, 1.54, -.06], [s * .305, 1.32, -.03], .024, { fd: .75, pk: .4, reg: 0, k: 7, bn: s > 0 ? "armA" : "armB" })).flat(),
+  // chest: the pectoralis major, a thick fan from the collarbone, the breastbone and the rib line converging under the
+  // deltoid; a V of bare breastbone between the two (wide at the collarbone notch, closing lower down), a rounded
+  // lower edge sweeping up into the armpit, and a tendon that twists at the arm (upper fibres insert lowest)
+  ...S2(s => fan(6, [s * .045, 1.525, .09], [s * .175, 1.548, .07], [s * .262, 1.39, .058], .022, { fd: .55, pk: .42, reg: 1, br: 1, k: 6, act: "shFlex", bn: "torso" })).flat(),
+  ...S2(s => fan(10, [s * .036, 1.49, .108], [s * .016, 1.3, .128], [s * .25, 1.415, .062], .027, { fd: .55, pk: .4, reg: 1, br: 1, k: 6, bn: "torso" })).flat(),
+  ...S2(s => fan(4, [s * .03, 1.285, .13], [s * .135, 1.262, .132], [s * .24, 1.42, .064], .024, { fd: .5, pk: .38, reg: 1, br: 1, k: 6, bn: "torso" })).flat(),
+  // the muscle's bulk: full bellies under the fibres so the chest reads as a thick, rounded plate
+  ...S2(s => ({ sp: [[s * .06, 1.43, .085], [s * .19, 1.44, .06]], r: .045, fd: .5, pk: .35, reg: 1, br: 1, k: 8, bn: "torso" })),
+  ...S2(s => ({ sp: [[s * .06, 1.33, .095], [s * .18, 1.35, .07]], r: .048, fd: .5, pk: .35, reg: 1, br: 1, k: 8, bn: "torso" })),
   // lats: a V of wide flat sheets from the spine and hips up into the armpit
   ...S2(s => fan(6, [s * .025, .99, -.1], [s * .04, 1.32, -.11], [s * .205, 1.37, -.035], .033, { fd: .45, pk: .55, reg: 2, br: 1, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .12, 1.0, -.06], [s * .2, 1.33, -.04]], r: .04, fd: .6, pk: .55, reg: 2, br: 1, bn: "torso" })),
@@ -95,11 +102,22 @@ const LINES = [
   ...S2(s => ({ a: [s * .112, .505, .08], b: [s * .122, .41, .07], bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ a: [s * .13, .21, -.052], b: [s * .13, .065, -.035], bn: s > 0 ? "shinA" : "shinB" })),
   ...S2(s => ({ a: [s * .19, .84, -.005], b: [s * .165, .52, .01], bn: s > 0 ? "thighA" : "thighB" })),
+  // chest and shoulders: the breastbone, the seam between the pec's upper and main heads, the armpit's front fold,
+  // the seams between the deltoid's heads
+  { a: [0, 1.5, .112], b: [0, 1.3, .13], bn: "torso" },
+  ...S2(s => ({ a: [s * .045, 1.52, .1], b: [s * .016, 1.3, .132], bn: "torso" })),
+  ...S2(s => ({ a: [s * .13, 1.53, .088], b: [s * .24, 1.405, .068], bn: "torso" })),
+  ...S2(s => ({ a: [s * .19, 1.345, .088], b: [s * .25, 1.405, .06], bn: "torso" })),
+  ...S2(s => ({ a: [s * .21, 1.55, .05], b: [s * .3, 1.33, .045], bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ a: [s * .215, 1.545, -.05], b: [s * .3, 1.33, -.018], bn: s > 0 ? "armA" : "armB" })),
   // the back: the spine's groove, the shoulder blades' spines
   { a: [0, 1.52, -.12], b: [0, .97, -.102], bn: "torso" },
   ...S2(s => ({ a: [s * .075, 1.47, -.118], b: [s * .235, 1.52, -.055], bn: "torso" })),
   // the chest's lower edge, the deltoid's front border, the biceps' outer edge
-  ...S2(s => ({ a: [s * .03, 1.3, .125], b: [s * .225, 1.37, .07], bn: "torso" })),
+  ...S2(s => ({ a: [s * .018, 1.3, .135], b: [s * .08, 1.268, .142], bn: "torso" })),
+  ...S2(s => ({ a: [s * .08, 1.268, .142], b: [s * .155, 1.275, .132], bn: "torso" })),
+  ...S2(s => ({ a: [s * .155, 1.275, .132], b: [s * .215, 1.31, .11], bn: "torso" })),
+  ...S2(s => ({ a: [s * .215, 1.31, .11], b: [s * .245, 1.37, .075], bn: "torso" })),
   ...S2(s => ({ a: [s * .2, 1.5, .075], b: [s * .3, 1.3, .06], bn: s > 0 ? "armA" : "armB" })),
   ...S2(s => ({ a: [s * .31, 1.39, .02], b: [s * .336, 1.19, .03], bn: s > 0 ? "armA" : "armB" })),
   // the thigh: rectus femoris between the vastus heads, the hamstrings' split; the calf's two heads
@@ -186,6 +204,7 @@ PARTS.forEach(p => { if (p.reg === 3 || p.reg === 4) p.w = 2.3; else if (p.reg =
 const ACTS = ["elbowFlex", "elbowExt", "kneeFlex", "kneeExt", "calf", "glute", "shFlex", "shAbd", "shExt", "pec", "lat", "trap", "obl"];
 const actIndex = (name, sideA) => name === "abs" ? 27 : name === "erec" ? 28 : 1 + 2 * ACTS.indexOf(name) + (sideA ? 0 : 1);
 function actOf(p) {
+  if (p.act) return [p.act, 1];
   const c = p.sp ? p.sp[0].map((x, i) => (x + p.sp[1][i]) / 2) : p.e || null; if (!c) return null;
   const ax = Math.abs(c[0]), z = c[2], bn = p.bn || "";
   if (p.reg === 0) return z > .03 ? ["shFlex", 1] : z < -.03 ? ["shExt", 1] : ["shAbd", 1];
@@ -275,7 +294,7 @@ function buildFigure(total) {
         q.copy(d).addScaledVector(ax, -d.dot(ax)); if (q.lengthSq() < 1e-4) q.set(1, 0, 0); q.normalize();
         w2.set(p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t, p.a[2] + (p.b[2] - p.a[2]) * t);
         v.copy(w2).addScaledVector(q, r * (p.skin ? 1 : s));
-        if (p.line) { const cx = /^(thigh|shin)/.test(p.bn) ? Math.sign(w2.x) * .12 : 0; q.set(w2.x - cx, 0, w2.z).normalize(); }   // a line faces out of the body
+        if (p.line) { const cx = /^(thigh|shin)/.test(p.bn) ? Math.sign(w2.x) * .12 : /^arm/.test(p.bn) ? Math.sign(w2.x) * .27 : 0; q.set(w2.x - cx, 0, w2.z).normalize(); }   // a line faces out of the body
       }
       // a second bone near a joint (elbow, knee, hip, shoulder, neck, waist): the particle follows both, so a bent
       // limb stays one continuous shape instead of two pieces with a gap
