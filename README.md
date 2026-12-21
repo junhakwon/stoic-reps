@@ -46,6 +46,13 @@ adds a generative soundscape on the Core (a drone, a thump on each heartbeat, no
 default. The model behind it is core/model.js. With Reduce Motion on, without WebGL, or with
 More → Look → Living Core off, Train shows the flat screen with the same numbers.
 
+### Idle moves
+
+Left alone for a few seconds, the figure plays: a baseball swing, a golf swing, arm and leg stretches, pull-ups on a bar
+of light, squats. It has a light skeleton (`core/moves.js`, pure math, tested in `tests/moves.test.mjs`); each particle
+rides a bone in the shader. Touching the Core, the lens, logging or the weekly replay stop it at once. Off in
+More → Settings → Idle moves.
+
 ## Tests
 - `node --test tests/*.test.mjs`: camera rep counting (core/reps.js) and the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations, weekly replay). No dependencies.
 - `sh tests/e2e/run.sh`: browser tests (needs Python 3 and Node with Playwright + Chromium). With `CAM_VIDEO=squat.y4m` it also

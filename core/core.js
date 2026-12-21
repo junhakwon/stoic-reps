@@ -5,6 +5,7 @@
 import * as T from "../vendor/three-core.min.js";
 import { buildTunnel } from "./dive.js";
 import { buildSky } from "./sky.js";
+import { BONE, BONES, HAND_A, MOVES, matrices, poseAt, propAt, duration, apply as boneApply } from "./moves.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
 const NEUTRAL = 8;
@@ -12,21 +13,29 @@ const NEUTRAL = 8;
 // ---------- the figure: body parts as ellipsoids (c, r) and tapered capsules (a, b, r1, r2), about 2 units tall ----------
 const S2 = (f) => [f(1), f(-1)];   // a part on both sides of the body
 const PARTS = [
-  { e: [0, 1.79, 0], r: [.105, .13, .115], reg: NEUTRAL, w: .7 },                                       // head
-  { a: [0, 1.57, 0], b: [0, 1.67, 0], r1: .055, r2: .05, reg: NEUTRAL, w: .7 },                       // neck
-  { e: [0, 1.555, -.035], r: [.17, .05, .07], reg: NEUTRAL, w: .7, br: .6 },                          // traps
-  ...S2(s => ({ e: [s * .235, 1.485, 0], r: [.085, .09, .09], reg: 0, br: .5 })),                     // shoulders
-  ...S2(s => ({ e: [s * .097, 1.395, .07], r: [.105, .075, .055], reg: 1, br: 1 })),                  // chest
-  ...S2(s => ({ e: [s * .155, 1.265, -.06], r: [.072, .135, .06], reg: 2, br: 1 })),                  // lats
-  { e: [0, 1.37, -.085], r: [.15, .12, .045], reg: NEUTRAL, w: .7, br: .9 },                           // upper back
-  { a: [0, 1.02, .03], b: [0, 1.27, .04], r1: .13, r2: .14, reg: 5, br: .8 },                         // core
-  { e: [0, .935, 0], r: [.16, .09, .1], reg: NEUTRAL, w: .7 },                                         // pelvis
-  ...S2(s => ({ a: [s * .262, 1.44, 0], b: [s * .318, 1.16, 0], r1: .056, r2: .045, reg: 3, br: .3 })),     // upper arms
-  ...S2(s => ({ a: [s * .322, 1.135, 0], b: [s * .372, .9, .04], r1: .046, r2: .032, reg: 4 })),           // forearms
-  ...S2(s => ({ e: [s * .386, .84, .05], r: [.03, .05, .022], reg: NEUTRAL, w: .8 })),                     // hands
-  ...S2(s => ({ a: [s * .1, .9, .01], b: [s * .12, .5, .02], r1: .088, r2: .06, reg: 6 })),              // thighs
-  ...S2(s => ({ a: [s * .12, .47, -.012], b: [s * .13, .1, -.02], r1: .056, r2: .035, reg: 7 })),         // calves
-  ...S2(s => ({ e: [s * .13, .04, .05], r: [.04, .03, .09], reg: NEUTRAL, w: .7 })),                       // feet
+  { e: [0, 1.79, 0], r: [.105, .13, .115], reg: NEUTRAL, w: .7, bn: "head" },                                       // head
+  { a: [0, 1.57, 0], b: [0, 1.67, 0], r1: .055, r2: .05, reg: NEUTRAL, w: .7, bn: "head" },                       // neck
+  { e: [0, 1.555, -.035], r: [.17, .05, .07], reg: NEUTRAL, w: .7, br: .6, bn: "torso" },                          // traps
+  ...S2(s => ({ e: [s * .235, 1.485, 0], r: [.085, .09, .09], reg: 0, br: .5, bn: (s > 0 ? "armA" : "armB") })),                     // shoulders
+  ...S2(s => ({ e: [s * .097, 1.395, .07], r: [.105, .075, .055], reg: 1, br: 1, bn: "torso" })),                  // chest
+  ...S2(s => ({ e: [s * .155, 1.265, -.06], r: [.072, .135, .06], reg: 2, br: 1, bn: "torso" })),                  // lats
+  { e: [0, 1.37, -.085], r: [.15, .12, .045], reg: NEUTRAL, w: .7, br: .9, bn: "torso" },                           // upper back
+  { a: [0, 1.02, .03], b: [0, 1.27, .04], r1: .13, r2: .14, reg: 5, br: .8, bn: "torso" },                         // core
+  { e: [0, .935, 0], r: [.16, .09, .1], reg: NEUTRAL, w: .7, bn: "root" },                                         // pelvis
+  ...S2(s => ({ a: [s * .262, 1.44, 0], b: [s * .318, 1.16, 0], r1: .056, r2: .045, reg: 3, br: .3, bn: (s > 0 ? "armA" : "armB") })),     // upper arms
+  ...S2(s => ({ a: [s * .322, 1.135, 0], b: [s * .372, .9, .04], r1: .046, r2: .032, reg: 4, bn: (s > 0 ? "foreA" : "foreB") })),           // forearms
+  ...S2(s => ({ e: [s * .386, .84, .05], r: [.03, .05, .022], reg: NEUTRAL, w: .8, bn: (s > 0 ? "foreA" : "foreB") })),                     // hands
+  ...S2(s => ({ a: [s * .1, .9, .01], b: [s * .12, .5, .02], r1: .088, r2: .06, reg: 6, bn: (s > 0 ? "thighA" : "thighB") })),              // thighs
+  ...S2(s => ({ a: [s * .12, .47, -.012], b: [s * .13, .1, -.02], r1: .056, r2: .035, reg: 7, bn: (s > 0 ? "shinA" : "shinB") })),         // calves
+  ...S2(s => ({ e: [s * .13, .04, .05], r: [.04, .03, .09], reg: NEUTRAL, w: .7, bn: (s > 0 ? "shinA" : "shinB") })),                       // feet
+];
+// things the figure holds or hangs from during its idle moves (core/moves.js): 1 bat, 2 golf club, 3 pull-up bar
+const H = HAND_A, at = (dx, dy, dz) => [H[0] + dx, H[1] + dy, H[2] + dz];
+const PROPS = [
+  { a: at(0, 0, -.07), b: at(0, 0, .8), r1: .017, r2: .036, prop: 1, bn: "prop", n: 700 },
+  { a: at(0, .05, 0), b: at(0, -.86, .02), r1: .015, r2: .012, prop: 2, bn: "prop", n: 480 },
+  { e: at(0, -.9, .06), r: [.025, .03, .06], prop: 2, bn: "prop", n: 160 },
+  { a: [-.62, 2.1, .04], b: [.62, 2.1, .04], r1: .022, r2: .022, prop: 3, bn: "world", n: 650 },
 ];
 const HEART = new T.Vector3(.06, 1.38, .07);
 const CENTER_Y = 1.0;
@@ -35,14 +44,14 @@ function buildFigure(total) {
   // share the particles by each part's volume (muscles a bit denser than the rest)
   const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : 3.14 * ((p.r1 + p.r2) / 2) ** 2 * Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]));
   const wt = PARTS.map((p, i) => Math.pow(vol[i], .72) * (p.w || 1.25)), sum = wt.reduce((a, b) => a + b, 0);
-  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = []; const anchors = REG.map(() => []);
+  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], prop = []; const anchors = REG.map(() => []);
   // how crowded each part is (particles per volume, relative to the median): crowded parts get dimmer points so heat,
   // not part size, decides how bright a region looks
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
   const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3();
-  PARTS.forEach((p, i) => {
-    const n = Math.round(total * wt[i] / sum);
-    if (p.reg < NEUTRAL) anchors[p.reg].push(new T.Vector3(...(p.e || p.a.map((x, k) => (x + p.b[k]) / 2))).setY((p.e ? p.e[1] : (p.a[1] + p.b[1]) / 2) - CENTER_Y));
+  [...PARTS, ...PROPS].forEach((p, i) => {
+    const n = p.prop ? p.n : Math.round(total * wt[i] / sum), dn = p.prop ? .7 : Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9)));
+    if (p.reg < NEUTRAL) { const a = new T.Vector3(...(p.e || p.a.map((x, k) => (x + p.b[k]) / 2))).setY((p.e ? p.e[1] : (p.a[1] + p.b[1]) / 2) - CENTER_Y); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
     for (let k = 0; k < n; k++) {
       const shell = Math.random() < .78, s = shell ? .84 + .16 * Math.random() : Math.cbrt(Math.random()) * .84;
       d.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize();
@@ -56,8 +65,8 @@ function buildFigure(total) {
         w2.set(p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t, p.a[2] + (p.b[2] - p.a[2]) * t);
         v.copy(w2).addScaledVector(q, r * s);
       }
-      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.reg);
-      tier.push(Math.random()); seed.push(Math.random()); breath.push(p.br || 0); dens.push(Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))));
+      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop ? NEUTRAL : p.reg); bone.push(BONE[p.bn]); prop.push(p.prop || 0);
+      tier.push(p.prop ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.br || 0); dens.push(dn);
     }
   });
   // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
@@ -65,7 +74,7 @@ function buildFigure(total) {
   const pn = pos.length / 3, ord = [...Array(pn).keys()];
   for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
   const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens] = [reg, tier, seed, breath, dens].map(a => mix(a, 1));
+  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, prop] = [reg, tier, seed, breath, dens, bone, prop].map(a => mix(a, 1));
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -74,27 +83,34 @@ function buildFigure(total) {
   g.setAttribute("aSeed", new T.Float32BufferAttribute(seed, 1));
   g.setAttribute("aBreath", new T.Float32BufferAttribute(breath, 1));
   g.setAttribute("aDens", new T.Float32BufferAttribute(dens, 1));
+  g.setAttribute("aBone", new T.Float32BufferAttribute(bone, 1));
+  g.setAttribute("aProp", new T.Float32BufferAttribute(prop, 1));
   return { geo: g, anchors, count: pos.length / 3 };
 }
 
 const FIG_VS = `
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9], uFlash[9];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uProp, uPropAmt;
+uniform mat4 uBone[13];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
-attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens;
+attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aProp;
 varying vec3 vCol; varying float vA;
 void main() {
   int r = int(aReg + .5);
   float heat = uHeat[r], act = uAct[r], dev = uDev[r];
   // development: half the points always show; the rest appear as the muscle develops
   float show = step(aTier, .5 + .5 * dev);
-  vec3 p = position;
+  // props (bat, club, bar) show only during their move
+  if (aProp > .5) show = abs(aProp - uProp) < .5 ? step(.02, uPropAmt) : 0.;
+  // the skeleton: each particle rides its bone (the idle moves)
+  mat4 B = uBone[int(aBone + .5)];
+  vec3 p = (B * vec4(position, 1.)).xyz, nd = normalize(mat3(B) * aDir);
   float br = sin(uTime * 1.05) * .5 + .5;
-  p += aDir * aBreath * br * .018 * uBreathAmt;                       // breathing: the torso swells and settles
-  p += aDir * .006 * sin(uTime * (1. + aSeed) + aSeed * 40.);          // a faint living shimmer
+  p += nd * aBreath * br * .018 * uBreathAmt;                       // breathing: the torso swells and settles
+  p += nd * .006 * sin(uTime * (1. + aSeed) + aSeed * 40.);          // a faint living shimmer
   float d = distance(p, uHeart);
   float wx = (d - uBeat * .9) * 7.; float wave = exp(-wx * wx) * uBeatStr * (1. - uBeat);   // the pulse travels out from the heart
-  p += aDir * wave * .012;
+  p += nd * wave * .012;
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   float sel = r == int(uSel + .5) ? uSelAmt : 0.;
   float hot = smoothstep(.05, .85, heat);
@@ -111,6 +127,7 @@ void main() {
   float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2 + fl * 1.6;
   // the glow pass: the same points, larger and faint, added together into a soft luminous haze (crowded parts fainter)
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
+  if (aProp > .5) vA *= uPropAmt;
   vA *= uFade;
   gl_PointSize = show * uPx * uSize * sz / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -203,7 +220,7 @@ function buildDust(n, ring) {
 }
 
 // ---------- the scene ----------
-let cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
+let restAnchors, cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
 let stage = null, lensEl = null, running = false, visible = false, raf = 0, last = 0, t0 = performance.now();
 let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = () => {}, onBeat = () => {};
 const view = { rot: .35, vrot: 0, tilt: .06, dist: 5, distTo: 5, idleAt: 0, hold: false };
@@ -220,12 +237,12 @@ export function init(canvas, opts = {}) {
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(34, 1, .05, 60);
   group = new T.Group(); scene.add(group);
-  const f = buildFigure(24000); anchors = f.anchors; figCount = f.count;
+  const f = buildFigure(24000); restAnchors = f.anchors; anchors = restAnchors.map(a => a.map(v => v.clone())); figCount = f.count;
   const arr = n => new Array(9).fill(n);
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uProp: { value: 0 }, uPropAmt: { value: 0 }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -341,7 +358,8 @@ export function skySelect(i) { sk.sel = i; }
 function start() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
 function stop() { running = false; cancelAnimationFrame(raf); }
 function size() {
-  if (!R) return; const w = innerWidth, h = innerHeight;
+  // the phone's width, not innerWidth: a moment of wide content (a slide-in) must not leave the canvas too wide for good
+  if (!R) return; const w = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth), h = innerHeight;
   R.setSize(w, h, false); R.domElement.style.width = w + "px"; R.domElement.style.height = h + "px";
   cam.aspect = w / h; cam.updateProjectionMatrix(); bgMat.uniforms.uRes.value.set(w, h);
 }
@@ -363,6 +381,7 @@ function frame(now) {
   // turning: inertia, then a slow drift after a few seconds alone
   if (focus) { let d = focus.rot - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * 4); }
   else if (!view.hold) { view.rot += view.vrot * dt; view.vrot *= Math.pow(.06, dt); if (now - view.idleAt > 4000 && !lensOn && sel < 0) view.rot += .07 * dt; }   // the idle drift stops while you read the lens or a muscle
+  moveFrame(now, dt);
   view.dist += (view.distTo - view.dist) * Math.min(1, dt * 6);
   group.rotation.set(view.tilt, view.rot, 0);
   group.position.y = Math.sin(t * .5) * .025;   // it floats
@@ -388,6 +407,37 @@ function frame(now) {
   bgMat.uniforms.uHeartPx.value.set((tmp.x * .5 + .5) * innerWidth, (tmp.y * .5 + .5) * h);
   R.render(scene, cam);
   if (lensOn) drawLens();
+}
+
+// ---------- idle moves: left alone, the figure plays a sport or stretches (core/moves.js) ----------
+const act = { m: null, t: 0, amt: 0, next: 0, order: [], atRest: false };
+const HEART0 = HEART.clone().setY(HEART.y - CENTER_Y);
+let movesOn = true;
+export function setMoves(on) { movesOn = !!on; }
+export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = 1; act.hold = at > 0; } start(); }
+export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
+function moveFrame(now, dt) {
+  const busy = !movesOn || !!focus || lensOn || sel >= 0 || view.hold || P.size > 0 || cineT >= 0;
+  if (busy) act.next = Math.max(act.next, now + 6000);
+  if (!act.m && !busy && now > act.next && now - view.idleAt > 5000) {
+    if (!act.order.length) act.order = MOVES.map((_, i) => i).sort(() => Math.random() - .5);
+    act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false;
+  }
+  if (!act.m && act.atRest) return;
+  act.amt += ((act.m && !busy ? 1 : 0) - act.amt) * Math.min(1, dt * (busy ? 7 : 3));
+  if (act.m) {
+    if (!act.hold) act.t += dt;
+    if (act.t >= duration(act.m) || (busy && act.amt < .02)) { act.m = null; act.amt = 0; act.next = now + 7000 + Math.random() * 6000; }
+  }
+  const pose = act.m ? poseAt(act.m, act.t, act.amt) : {}, M = matrices(pose, CENTER_Y), u = figMat.uniforms;
+  M.forEach((m, i) => u.uBone.value[i].fromArray(m));
+  u.uProp.value = act.m ? act.m.prop : 0; u.uPropAmt.value = act.m ? propAt(act.m, act.t) * act.amt : 0;
+  // the muscles' anchor points ride along, so tags, taps and the energy that flies to a muscle land where it is now
+  restAnchors.forEach((a, i) => a.forEach((v, k) => anchors[i][k].set(...boneApply(M[v.bone], [v.x, v.y, v.z]))));
+  u.uHeart.value.set(...boneApply(M[BONE.torso], [HEART0.x, HEART0.y, HEART0.z]));
+  // turn toward the angle the move reads best from
+  if (act.m && !view.hold) { let d = act.m.face - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * .9) * act.amt; }
+  act.atRest = !act.m;
 }
 
 // ---------- the dive, frame by frame ----------
@@ -512,7 +562,8 @@ function pickRing(x, y) {
 // ---------- quality: if frames run slow for a while, draw fewer pixels, then fewer particles ----------
 function governor(ms) {
   Q.ema += (ms - Q.ema) * .05;
-  if (Q.ema > 22 && Q.level < 3) { Q.slowFor += ms; Q.fastFor = 0; if (Q.slowFor > 1500) { Q.level++; Q.slowFor = 0; applyQ(); } } else Q.slowFor = 0;
+  // (Low Power Mode caps iPhones at 30 fps, about 33 ms: that alone is not slow, so only drop below about 26 fps)
+  if (Q.ema > 38 && Q.level < 3) { Q.slowFor += ms; Q.fastFor = 0; if (Q.slowFor > 1500) { Q.level++; Q.slowFor = 0; applyQ(); } } else Q.slowFor = 0;
   // and back up once it's been smooth for a while (a slow moment at launch shouldn't leave it blurry for good); at most twice
   if (Q.ema < 14 && Q.level > 0 && Q.ups < 2) { Q.fastFor = (Q.fastFor || 0) + ms; if (Q.fastFor > 8000) { Q.level--; Q.ups++; Q.fastFor = 0; Q.ema = 16; applyQ(); } } else Q.fastFor = 0;
 }

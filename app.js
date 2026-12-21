@@ -514,7 +514,7 @@ function startReplay() {
     <div class="rp-cap" aria-live="polite"><b>Your week</b><span>${esc(shortDay(w.days[0].day))} to today</span></div>
     <div class="rp-end" hidden></div>
     <div class="rp-btns"><button class="small-btn" data-act="replay-skip">Skip ›</button></div>`;
-  replay = { w, timers: [] }; let at = 1000;
+  replay = { w, timers: [] }; let at = 1000; if (coreMod) coreMod.setMoves(false);
   const durs = w.days.map(d => d.load ? 3000 : 1200), k = Math.min(1, 15500 / durs.reduce((a, b) => a + b, 0));   // 15-20 s in all, however busy the week
   w.days.forEach((d, i) => { const dur = Math.round(durs[i] * k); replay.timers.push(setTimeout(() => replayDay(i, dur, mx), at)); at += dur; });
   replay.timers.push(setTimeout(replayEnd, at));
@@ -538,7 +538,7 @@ function replayEnd(now) {
     el.querySelector(".rp-btns").innerHTML = `<button class="small-btn" data-act="replay-again">↻ Again</button><button class="small-btn primary" data-act="replay-close">Done</button>`; }, now ? 300 : 1500));
 }
 function stopReplay() {
-  if (replay) replay.timers.forEach(clearTimeout); replay = null;
+  if (replay) replay.timers.forEach(clearTimeout); replay = null; if (coreMod) coreMod.setMoves(S.settings.moves !== false);
   const el = $("#replay"); if (el) { el.hidden = true; el.innerHTML = ""; }
   document.documentElement.classList.remove("replaying"); if (coreMod) coreMod.setFocus(null);
 }
@@ -691,6 +691,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) tick
 // ---------- runs: from a Garmin file (garmin.js reads it on the phone) or typed in by hand ----------
 const KIND = { run: "run", walk: "walk", hike: "hike", ride: "ride", swim: "swim", soccer: "soccer", activity: "activity" };
 const ON_FOOT = ["run", "walk", "hike"];   // counted in running kilometres
+const runMuscles = r => RUN_MUSCLES[sportOf(r)] || RUN_MUSCLES.run;   // an open-water swim is a swim
 const RUN_MUSCLES = { run: ["quads", "calves"], walk: ["quads", "calves"], hike: ["quads", "calves"], ride: ["quads"], swim: ["shoulders", "lats", "arms"], soccer: ["quads", "calves"], activity: ["quads", "calves"] };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
@@ -787,7 +788,7 @@ function addRun(r) {
   $("#modal").hidden = true; pendingRunDel = null;
   // show the day the run went to
   logDay = k === dayKey() || k < addDays(dayKey(), -30) ? null : k; tab = "home";
-  flashAt = Date.now(); flashM = RUN_MUSCLES[r.sport] || RUN_MUSCLES.run; flashWord = "ZOOM!";
+  flashAt = Date.now(); flashM = runMuscles(r); flashWord = "ZOOM!";
   render(); window.scrollTo(0, 0);
   toast(`${cap(KIND[r.sport] || "run")} added: ${r.dist ? fmtDist(r) + " in " : ""}${fmtDur(r.dur)}${r.avgHr ? `, avg ${r.avgHr} bpm` : ""}${k === dayKey() ? "" : ` (${dayLabel(k)})`}`);
   const n = streak(), r0 = rankOf(before), r1 = rankOf(n);
@@ -937,7 +938,7 @@ function muscleHistory(m) {
     const prs = CoreModel.prFlags(S.sets, { baseline: S.settings.baseline, quickVar: QUICK_VAR, isHold }), ev = [], from = Date.now() - 365 * 864e5;
     S.sets.forEach((x, i) => { if (x.t < from) return; const top = (range(x.ex, x.kg || 0) || [10, 15])[1];
       ev.push({ t: x.t, ms: musclesOf(x), load: setLoad(x), kind: "set", pr: prs[i], x, int: Math.min(1, Math.min(1, x.reps / top) * (x.gtg ? .5 : .85) + (x.kg > 0 ? Math.min(.35, x.kg / 40) : 0)) }); });
-    for (const r of S.runs) if (r.t >= from) ev.push({ t: r.t, ms: RUN_MUSCLES[r.sport] || RUN_MUSCLES.run, load: runLoad(r), kind: r.sport || "run", x: r, int: Math.min(1, (effortOf(r) || r.dur / 60) / 120) });
+    for (const r of S.runs) if (r.t >= from) ev.push({ t: r.t, ms: runMuscles(r), load: runLoad(r), kind: r.sport || "run", x: r, int: Math.min(1, (effortOf(r) || r.dur / 60) / 120) });
     for (const w of S.wods) if (w.t >= from) ev.push({ t: w.t, ms: Object.keys(w.load || {}), load: Object.values(w.load || {}).reduce((a, b) => Math.max(a, b), 0), kind: "wod", x: w, int: .75 });
     const sessions = CoreModel.sessionsOf(ev, m, dayKey).slice(0, 160), rings = CoreModel.rings(sessions, Date.now());
     return { sessions, rings, labels: sessions.map(sessionShort) };
@@ -1090,7 +1091,7 @@ function syncCore() {
     m.setStage($("#core-stage"), $("#core-lens"));
     m.update({ heat: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].fatigue])), act: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].active])),
       dev: Object.fromEntries(Object.keys(MUSCLES).map(k => [k, c.m[k].dev.score])), heart: c.heart, pal: c.pal, ready: c.ready, streak: c.streak });
-    m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.show(); };
+    m.select(corePick); m.setLens(!!S.settings.lens, coreLabels()); m.setMoves(S.settings.moves !== false && !replay); m.show(); };
   if (coreMod) return go(coreMod);
   if (!coreLoading) coreLoading = import("./core/core.js").then(m => {
     m.init($("#core-canvas"), { onPick: k => { if (k && !replay) startDive(k); }, onBeat: (hb, holding) => { if (holding && hb.alive) haptic(); ambBeat(hb); } });
@@ -1929,7 +1930,7 @@ async function importGarminBatch(txt) {
     S.runs.sort((a, b) => a.t - b.t);
     const newest = added.reduce((a, b) => b.t > a.t ? b : a), ci = CARDIO.findIndex(c => c[0] === sportOf(newest));
     if (ci >= 0) { S.settings.cardioAt = ci; chistAt[sportOf(newest)] = 0; setPanel("cardio"); }
-    flashAt = Date.now(); flashM = RUN_MUSCLES[newest.sport] || RUN_MUSCLES.run; flashWord = "ZOOM!";
+    flashAt = Date.now(); flashM = runMuscles(newest); flashWord = "ZOOM!";
   }
   save(); $("#modal").hidden = true; logDay = null; tab = "home"; render();
   const names = added.map(r => cap(KIND[r.sport] || r.sport)).join(", ");
@@ -2281,15 +2282,15 @@ const glow = d => d <= 1 ? 1 : d === 2 ? .8 : d === 3 ? .6 : d <= 6 ? .35 : 0;  
 // weighted 1.2, groove set 0.4; a run by its effort), fading by about two thirds every 30 hours. 8 units = 0% recovered.
 const REC_TAU = 30, REC_FULL = 8;
 const setLoad = s => s.gtg ? .4 : s.kg > 0 ? 1.2 : 1;
-const runLoad = r => Math.min(REC_FULL, (effortOf(r) || r.dur / 60 * 2) / 20);
+const runLoad = r => Math.min(REC_FULL, (effortOf(r) || (r.dur || 0) / 60 * 2) / 20);
 function recovery(skipFrom = Infinity, skip = null) { return skip ? recoveryRaw(skipFrom, skip) : memo(`rec:${skipFrom}`, () => recoveryRaw(skipFrom)); }
 // every load on muscles as { t, ms, load, x (the set, run or WOD it came from) }, for the recovery and development models
 const coreEvents = () => memo("coreEv", () => {
   const ev = [];
   for (const s of S.sets) ev.push({ t: s.t, ms: musclesOf(s), load: setLoad(s), x: s });
-  for (const r of S.runs) ev.push({ t: r.t + r.dur * 1000, ms: RUN_MUSCLES[r.sport] || RUN_MUSCLES.run, load: runLoad(r), x: r });
+  for (const r of S.runs) ev.push({ t: r.t + (r.dur || 0) * 1000, ms: runMuscles(r), load: runLoad(r), x: r });
   for (const w of S.wods) for (const m in w.load) ev.push({ t: w.t, ms: [m], load: w.load[m], x: w });
-  return ev;
+  return ev.filter(e => Number.isFinite(e.t) && Number.isFinite(e.load));   // one broken entry must never blank the whole model
 });
 function recoveryRaw(skipFrom = Infinity, skip = null) {   // leave out what was done from skipFrom on, and anything skip(set or run) picks
   const ev = coreEvents().filter(e => e.t < skipFrom && !(skip && skip(e.x)));
@@ -2299,7 +2300,7 @@ const muscleState = () => memo("muscles", muscleStateRaw);
 function muscleStateRaw() {
   const last = {}, by = {}, today = dayKey();
   for (const s of S.sets) { const k = dayKey(s.t); for (const m of musclesOf(s)) if (!last[m] || k >= last[m]) { last[m] = k; by[m] = EX[s.ex].name.toLowerCase(); } }
-  for (const r of S.runs) { const k = dayKey(r.t); for (const m of RUN_MUSCLES[r.sport] || RUN_MUSCLES.run) if (!last[m] || k >= last[m]) { last[m] = k; by[m] = KIND[r.sport] || "run"; } }
+  for (const r of S.runs) { const k = dayKey(r.t); for (const m of runMuscles(r)) if (!last[m] || k >= last[m]) { last[m] = k; by[m] = KIND[sportOf(r)] || "run"; } }
   for (const x of S.wods) { const k = dayKey(x.t); for (const m in x.load) if (x.load[m] >= .3 && (!last[m] || k >= last[m])) { last[m] = k; by[m] = "WOD"; } }
   const st = {}, rec = recovery();
   for (const m in MUSCLES) {
@@ -2422,7 +2423,7 @@ function progressHero() {
   const today = dayKey(), d30 = addDays(today, -29), d60 = addDays(today, -59), d56 = addDays(today, -55);
   const work = S.sets.filter(s => !s.gtg);
   // the lift you do most: its best unbroken set, and how far it's come in 8 weeks
-  const cnt = {}; for (const s of work) if (!s.kg && !isHold(s.ex)) cnt[s.ex] = (cnt[s.ex] || 0) + 1;
+  const cnt = {}; for (const s of work) if (EX[s.ex] && !s.kg && !isHold(s.ex)) cnt[s.ex] = (cnt[s.ex] || 0) + 1;
   const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
   const out = [];
   if (main) {
@@ -2563,6 +2564,7 @@ function moreView() {
       <div class="inrow"><label>Train screen (with the Living Core)</label><div class="seg mini"><button data-ui-set="bare" class="${st.ui !== "full" ? "on" : ""}">Just the Core</button><button data-ui-set="full" class="${st.ui === "full" ? "on" : ""}">Everything</button></div></div>
       <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Ambient sound on the Core (a drone, your heartbeat, notes that brighten as you recover)</label><div class="seg mini"><button data-ambient-set="1" class="${st.ambient ? "on" : ""}">On</button><button data-ambient-set="0" class="${!st.ambient ? "on" : ""}">Off</button></div></div>
+      <div class="inrow"><label>Idle moves (left alone, the figure swings a bat, a golf club, stretches, does pull-ups and squats)</label><div class="seg mini"><button data-moves-set="1" class="${st.moves !== false ? "on" : ""}">On</button><button data-moves-set="0" class="${st.moves === false ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
       ${!webglOK ? `<p class="muted fnote">This phone's browser can't draw 3D here, so Train shows the flat screen.</p>` : reduceMotion() ? `<p class="muted fnote">Reduce Motion is on in your phone's settings, so Train shows the calm flat screen with the same numbers.</p>` : ""}
       ${st.look === "classic" ? `<div class="inrow"><label>Classic</label><div class="seg mini">
@@ -2706,6 +2708,7 @@ document.addEventListener("click", e => {
   if (b.id === "sh-log") { if (chargeEatClick) { chargeEatClick = false; return; } fireSet(1); return; }   // keyboard, screen reader, Reduce Motion: one tap logs
   if (d.act === "log-now") { fireSet(1); return; }
   if (d.uiSet) { S.settings.ui = d.uiSet; bareOpen = false; save(); render(); return; }
+  if (d.movesSet) { S.settings.moves = d.movesSet === "1"; save(); render(); return; }
   if (d.ambientSet) { S.settings.ambient = d.ambientSet === "1"; save(); if (S.settings.ambient) unlockBeep(); render(); setTimeout(ambientSync, 80); return; }
   if (d.soundSet) { S.settings.sound = d.soundSet === "1"; save(); if (S.settings.sound) { unlockBeep(); sfx("hit"); } render(); return; }
   if (d.same !== undefined && cur) { const r = sameRef(cur.ex); if (r) { cur.reps = r.reps; cur.kg = r.kg || 0; cur.v = r.v || 0; logCur(); } return; }

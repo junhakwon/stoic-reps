@@ -51,6 +51,26 @@ const seed = () => {
   await p.click('[data-tab="more"]'); await p.click('[data-core-set="1"]'); await p.click('[data-tab="home"]'); await p.waitForTimeout(500);
   ok("…and on again", !!(await p.$("#core-stage")));
 
+  await p.click('[data-tab="progress"]'); await p.waitForTimeout(100); await p.click('[data-tab="home"]'); await p.waitForTimeout(900);
+  ok("switching tabs never leaves the page wider than the phone", (await p.evaluate(() => [document.documentElement.scrollWidth, coreMod && document.getElementById("core-canvas").getBoundingClientRect().width])).every(w => w <= 391));
+  ok("an open-water swim works the upper body, not the legs", JSON.stringify(await p.evaluate(() => runMuscles({ sport: "openwater" }))) === JSON.stringify(["shoulders", "lats", "arms"]));
+  ok("a run saved without a duration doesn't break the model", await p.evaluate(() => { S.runs.push({ t: Date.now() - 864e5, sport: "run", dist: 3000 }); memoBox.clear(); const r = CoreModel.recovery(coreEvents(), Date.now()); S.runs.pop(); memoBox.clear(); return Object.values(r).every(Number.isFinite); }));
+
+  // idle moves: left alone, the figure starts a sport move; a touch stops it; the setting turns them off
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(7500);
+  const mv = await p.evaluate(() => coreMod.moveNow());
+  ok("left alone, the figure starts an idle move", !!mv, JSON.stringify(mv));
+  const lensOk = await p.evaluate(() => { coreMod.playMove("pullup", 2.7); return new Promise(r => setTimeout(() => r(coreMod.screenPos("arms")), 600)); });
+  ok("during a move, a muscle's spot on screen follows it (arms up at the bar)", lensOk && lensOk.y < 330, JSON.stringify(lensOk));
+  await p.evaluate(() => coreMod.playMove("golf", 0));
+  const sb = await p.$eval("#core-stage", e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * .15, y: r.top + r.height * .5 }; });
+  await p.mouse.move(sb.x, sb.y); await p.mouse.down(); await p.waitForTimeout(900);
+  ok("touching the Core stops the move", (await p.evaluate(() => coreMod.moveNow())) === null);
+  await p.mouse.up();
+  await p.click('[data-tab="more"]'); await p.click('[data-moves-set="0"]'); await p.click('[data-tab="home"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => coreMod.playMove("squat", 0)); await p.waitForTimeout(1500);
+  ok("Idle moves can be switched off", (await p.evaluate(() => coreMod.moveNow())) === null && (await p.evaluate(() => S.settings.moves)) === false);
+
   const p2 = await (await b.newContext({ ...devices["iPhone 13"], reducedMotion: "reduce" })).newPage();
   await p2.goto(URL); await p2.evaluate(seed); await p2.reload(); await p2.waitForTimeout(600);
   ok("Reduce Motion: the calm flat screen with the same readiness", !(await p2.evaluate(() => coreOn())) && !!(await p2.$(".card.ready")));
