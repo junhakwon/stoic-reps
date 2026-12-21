@@ -92,11 +92,15 @@ const PARTS = [
   // traps, a diamond in three parts: upper fibres down from the skull and neck to the collarbone's tip, middle ones
   // flat across to the shoulder blade's spine, lower ones climbing from mid-back to the spine's root
   ...S2(s => fan(4, [s * .01, 1.4, -.115], [s * .01, 1.2, -.1], [s * .09, 1.46, -.118], .017, { fd: .4, reg: NEUTRAL, w: .7, act: "trap", k: 7, bn: "torso" })).flat(),
-  ...S2(s => ({ sp: [[s * .135, 1.0, -.045], [s * .175, .89, -.03]], r: .042, reg: NEUTRAL, w: .7, bn: "root" })),
+  // glutes: gluteus medius fanning from the hip's crest down to the outer hip; gluteus maximus in thick diagonal
+  // bundles from the sacrum and the crest's back down and out to the thigh's band, over a full rounded belly
+  ...S2(s => fan(4, [s * .1, 1.03, -.075], [s * .165, 1.02, .0], [s * .178, .9, -.02], .022, { fd: .6, reg: NEUTRAL, w: 1.1, k: 7, bn: "root" })).flat(),
+  ...S2(s => fan(6, [s * .012, .8, -.118], [s * .03, .98, -.125], [s * .172, .79, -.06], .024, { fd: .55, reg: NEUTRAL, w: 1.25, k: 7, bn: "root" })).flat(),
+  ...S2(s => fan(3, [s * .06, 1.0, -.118], [s * .12, 1.02, -.09], [s * .178, .84, -.05], .022, { fd: .55, reg: NEUTRAL, w: 1.2, k: 7, bn: "root" })).flat(),
   ...S2(s => fan(4, [s * .012, 1.69, -.04], [s * .02, 1.56, -.085], [s * .205, 1.55, -.03], .024, { fd: .5, reg: NEUTRAL, w: .75, br: .6, act: "trap", k: 7, bn: "torso" })).flat(),
   ...S2(s => fan(4, [s * .01, 1.54, -.105], [s * .01, 1.42, -.117], [s * .2, 1.515, -.06], .02, { fd: .5, reg: NEUTRAL, w: .7, br: .6, act: "trap", k: 7, bn: "torso" })).flat(),
   ...S2(s => ({ sp: [[s * .04, 1.69, .02], [s * .025, 1.53, .085]], r: .022, reg: NEUTRAL, w: .7, bn: "head" })),
-  ...S2(s => ({ e: [s * .085, .9, -.085], r: [.085, .095, .068], reg: NEUTRAL, w: .8, bn: "root" })),
+  ...S2(s => ({ e: [s * .085, .89, -.08], r: [.08, .09, .062], reg: NEUTRAL, w: 1, bn: "root" })),
   { e: [0, 1.79, 0], r: [.095, .12, .105], reg: NEUTRAL, w: .45, bn: "head" },
   ...S2(s => ({ e: [s * .386, .84, .05], r: [.028, .05, .02], reg: NEUTRAL, w: .6, bn: s > 0 ? "foreA" : "foreB" })),
   ...S2(s => ({ e: [s * .13, .04, .05], r: [.038, .028, .085], reg: NEUTRAL, w: .6, bn: s > 0 ? "shinA" : "shinB" })),
@@ -135,6 +139,12 @@ const LINES = [
   // the back: the spine's groove, the shoulder blades' spines
   { a: [0, 1.52, -.12], b: [0, .97, -.102], bn: "torso" },
   ...S2(s => ({ a: [s * .075, 1.47, -.118], b: [s * .235, 1.52, -.055], bn: "torso" })),
+  // the glutes: the cleft, the fold under each cheek, the border between maximus and medius, the dimples over the sacrum
+  { a: [0, .97, -.115], b: [0, .79, -.1], bn: "root" },
+  ...S2(s => ({ a: [s * .015, .79, -.112], b: [s * .08, .77, -.125], bn: "root" })),
+  ...S2(s => ({ a: [s * .08, .77, -.125], b: [s * .145, .785, -.1], bn: "root" })),
+  ...S2(s => ({ a: [s * .12, 1.01, -.095], b: [s * .172, .86, -.058], bn: "root" })),
+  ...S2(s => ({ a: [s * .04, .995, -.118], b: [s * .05, .985, -.118], bn: "root" })),
   // the shoulder blade's inner border, the traps' lower edge, the lats' outer edge, the erectors' outer grooves
   ...S2(s => ({ a: [s * .085, 1.48, -.122], b: [s * .105, 1.34, -.117], bn: "torso" })),
   ...S2(s => ({ a: [s * .012, 1.2, -.104], b: [s * .09, 1.455, -.122], bn: "torso" })),

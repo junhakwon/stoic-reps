@@ -1,6 +1,6 @@
 // Offline support. Online, every app file comes from the network (so updates show up right away) and the copy is
 // kept for offline use; offline, the kept copy is used. Bump VERSION when any file changes so phones pick it up.
-const VERSION = "stoicreps-70";
+const VERSION = "stoicreps-71";
 const MP_CACHE = "unbothered-mediapipe-0.10.21";   // not tied to VERSION
 const FILES = ["./", "index.html", "style.css", "app.js", "orders.js", "cam.js", "ghost.js", "core/reps.js", "quotes.js", "garmin.js", "wods.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png", "spidey.png", "widget/unbothered-widget.js", "looks.css", "core/model.js", "core/core.js", "core/dive.js", "core/sky.js", "core/moves.js", "vendor/three-core.min.js",

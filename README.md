@@ -4,7 +4,7 @@
 
 A small offline training log (pull-ups, push-ups, squats, lunges) with double-progression suggestions, a daily
 workout picked from your last four weeks (what's due, what's recovered),
-runs, pool and open-water swims and soccer read from Garmin .fit files (or added by hand),
+runs, pool and open-water swims (credited to the whole body) and soccer read from Garmin .fit files (or added by hand),
 records, charts and verified Stoic quotes. Installable on iPhone: open the site in Safari → Share → Add to Home Screen.
 
 All data stays on the device (localStorage). Use More → Backup to export/import JSON.
@@ -69,7 +69,7 @@ the body's centre glow brighter and those behind fade, for depth. Glossy highlig
 and thighs, the flanks). The skin follows real contours (lofted through sections: the thigh full at the hip and slim at
 the knee, the calf's bulge, the deltoid cap, the forearm's taper, a sloping neck, a head with cranium and jaw). The collarbones and kneecaps sit under the skin; a navel and nipples mark the torso; the face has a brow, nose, lips
 and ears; the skin stretches over a swelling muscle. Hands have a palm, fingers and thumb; feet a heel, arch and toes; veins wander over the forearms and biceps; the chest
-and shoulders are broad, the hips narrower. Each pec is a thick fan in three heads (collarbone, breastbone, rib line) with a V of bare breastbone between them, a rounded lower edge sweeping into the armpit and a tendon that twists under the deltoid; the upper head also lifts the arm forward. Each deltoid is three rounded heads (front, side, rear) converging in a V on the arm, the side head packed in tendon chevrons under the acromion's bony point, with seams between them and teres minor beneath the rear head. The back shows the lats' broad V from the spine and hip crest twisting into the armpit, the traps' diamond in upper, middle and lower parts, infraspinatus over the shoulder blade, rhomboids, and two erector columns either side of the spine, with the blade's border and the muscles' edges traced. During a move every muscle follows its real action: doing its job it shortens
+and shoulders are broad, the hips narrower. Each pec is a thick fan in three heads (collarbone, breastbone, rib line) with a V of bare breastbone between them, a rounded lower edge sweeping into the armpit and a tendon that twists under the deltoid; the upper head also lifts the arm forward. Each deltoid is three rounded heads (front, side, rear) converging in a V on the arm, the side head packed in tendon chevrons under the acromion's bony point, with seams between them and teres minor beneath the rear head. The back shows the lats' broad V from the spine and hip crest twisting into the armpit, the traps' diamond in upper, middle and lower parts, infraspinatus over the shoulder blade, rhomboids, and two erector columns either side of the spine, the glutes (medius fanning from the hip's crest, maximus in thick diagonal bundles from the sacrum over a rounded belly, with the cleft, the fold under each cheek and the sacral dimples), with the blade's border and the muscles' edges traced. During a move every muscle follows its real action: doing its job it shortens
 along its fibres and bulges; pulled the other way it lengthens and thins (biceps and triceps on the elbow, quads and
 hamstrings on the knee, front, side and rear delts, pecs and lats on the shoulder, traps on a raised arm, glutes on the
 hip, abs and erectors on the trunk, obliques on its twist). The skin swells over a working muscle. Most of

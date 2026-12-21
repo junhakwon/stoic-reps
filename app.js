@@ -746,7 +746,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) tick
 const KIND = { run: "run", walk: "walk", hike: "hike", ride: "ride", swim: "swim", soccer: "soccer", activity: "activity" };
 const ON_FOOT = ["run", "walk", "hike"];   // counted in running kilometres
 const runMuscles = r => RUN_MUSCLES[sportOf(r)] || RUN_MUSCLES.run;   // an open-water swim is a swim
-const RUN_MUSCLES = { run: ["quads", "calves"], walk: ["quads", "calves"], hike: ["quads", "calves"], ride: ["quads"], swim: ["shoulders", "lats", "arms"], soccer: ["quads", "calves"], activity: ["quads", "calves"] };
+const RUN_MUSCLES = { run: ["quads", "calves"], walk: ["quads", "calves"], hike: ["quads", "calves"], ride: ["quads"], swim: ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"], soccer: ["quads", "calves"], activity: ["quads", "calves"] };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
 const fmtKm = m => (m / 1000).toFixed(2);

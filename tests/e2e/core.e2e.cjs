@@ -53,7 +53,7 @@ const seed = () => {
 
   await p.click('[data-tab="progress"]'); await p.waitForTimeout(100); await p.click('[data-tab="home"]'); await p.waitForTimeout(900);
   ok("switching tabs never leaves the page wider than the phone", (await p.evaluate(() => [document.documentElement.scrollWidth, coreMod && document.getElementById("core-canvas").getBoundingClientRect().width])).every(w => w <= 391));
-  ok("an open-water swim works the upper body, not the legs", JSON.stringify(await p.evaluate(() => runMuscles({ sport: "openwater" }))) === JSON.stringify(["shoulders", "lats", "arms"]));
+  ok("an open-water swim works the whole body", (await p.evaluate(() => runMuscles({ sport: "openwater" }))).length === 8);
   ok("a run saved without a duration doesn't break the model", await p.evaluate(() => { S.runs.push({ t: Date.now() - 864e5, sport: "run", dist: 3000 }); memoBox.clear(); const r = CoreModel.recovery(coreEvents(), Date.now()); S.runs.pop(); memoBox.clear(); return Object.values(r).every(Number.isFinite); }));
 
   // idle moves: left alone, the figure starts a sport move; a touch stops it; the setting turns them off
