@@ -231,7 +231,12 @@ function javelinMove() {
   const rt = t + 1.08; keys.push([rt, P(JAV.release, { "~javelin": 1, "~jfly": 0 })], [rt + .02, P(JAV.release, { "~javelin": 0, "~jfly": 1 })]);
   keys.push([rt + .45, JAV.follow], [rt + 2.2, P(JAV.follow, { "~jfly": 0 })], [rt + 3.3, R0]);
   const hand = where(JAV.release, "prop", add(HAND_A, [0, 0, .05]));
-  return { keys, hops: [[rt, hand, rt + 2.0, add(hand, [.25, -1.2, 5.2]), 1.1]], ballSpin: [[rt, [-.45, 0, 0]], [rt + 2, [.45, 0, 0]]] };
+  // the javelin doesn't swing with the arm: a thrower keeps it pointing down the runway, tip a little up on the run, then
+  // raised to the release angle (the angle it flies at) from the withdrawal on, while the arm pulls through along it
+  const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const aim = t => { const a = .17 + (.45 - .17) * ss((t - (rt - 1.4)) / .6); return [0, Math.sin(a), Math.cos(a)]; };
+  const aimW = t => ss(t / .9) * (1 - ss((t - rt) / .6));   // eased in as it's picked up, out after it's let go
+  return { keys, aim, aimW, hops: [[rt, hand, rt + 2.0, add(hand, [.25, -1.2, 5.2]), 1.1]], ballSpin: [[rt, [-.45, 0, 0]], [rt + 2, [.45, 0, 0]]] };
 }
 
 // ---------- boxing: guard, jabs, crosses, hooks, a slip ----------
@@ -425,10 +430,23 @@ export function poseAt(m, t, amt = 1) {
     const K = .012, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
+  if (m.aim) aimProp(m, t, p);
   const b = ballAt(m, t); if (b) p.ballAt = b;
   if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
   if (amt !== 1) for (const n in p) if (n !== "ballAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
   return p;
+}
+// a held prop that keeps its own line in space (the javelin): turn the wrist so the prop's long axis (+z) points along
+// m.aim(t), whatever the forearm is doing; blended in by m.aimW(t). Of the two wrist turns that point it
+// there, the one nearer the keyed wrist is used (a pole has no up, so the other twist doesn't show)
+function aimProp(m, t, p) {
+  const w = m.aimW(t);
+  if (!(w > 0)) return;
+  const M = matrices(p)[BONE.foreA], d = m.aim(t), u = [0, 4, 8].map(c => M[c] * d[0] + M[c + 1] * d[1] + M[c + 2] * d[2]);
+  const k = p.prop || [0, 0, 0], y = Math.asin(Math.max(-1, Math.min(1, u[0]))), x = Math.atan2(-u[1], u[2]);
+  const alt = [wrap(x + Math.PI), Math.PI - y], near = (a, b) => Math.abs(wrap(a - b));
+  const [ax, ay] = near(x, k[0]) + near(y, k[1]) <= near(alt[0], k[0]) + near(alt[1], k[1]) ? [x, y] : alt;
+  p.prop = [k[0] + wrap(ax - k[0]) * w, k[1] + wrap(ay - k[1]) * w, k[2] * (1 - w)];
 }
 // how much each prop shows at time t (index = PROP id): held props fade in over the first .6 s and out over the last
 export function visAt(m, t) {
