@@ -65,9 +65,13 @@ const seed = () => {
   ok("during a move, a muscle's spot on screen follows it (arms up at the bar)", lensOk && lensOk.y < 330, JSON.stringify(lensOk));
   await p.evaluate(() => coreMod.playMove("golf", 0));
   const sb = await p.$eval("#core-stage", e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width * .15, y: r.top + r.height * .5 }; });
-  await p.mouse.move(sb.x, sb.y); await p.mouse.down(); await p.waitForTimeout(900);
-  ok("touching the Core stops the move", (await p.evaluate(() => coreMod.moveNow())) === null);
-  await p.mouse.up();
+  const rot0 = await p.evaluate(() => coreMod.viewRot());
+  await p.mouse.move(sb.x, sb.y); await p.mouse.down(); await p.mouse.move(sb.x + 140, sb.y, { steps: 10 }); await p.waitForTimeout(500);
+  const during = await p.evaluate(() => [coreMod.moveNow(), coreMod.viewRot()]);
+  ok("dragging during a move turns the figure and the move keeps playing", !!during[0] && during[0].name === "golf" && Math.abs(during[1] - rot0) > .5, JSON.stringify([rot0, during]));
+  await p.mouse.up(); await p.waitForTimeout(700);
+  const after = await p.evaluate(() => coreMod.viewRot());
+  ok("let go, it stays at the angle you chose (it doesn't swing back)", Math.abs(after - during[1]) < .4, JSON.stringify([during[1], after]));
   await p.click('[data-tab="more"]'); await p.click('[data-moves-set="0"]'); await p.click('[data-tab="home"]'); await p.waitForTimeout(400);
   await p.evaluate(() => coreMod.playMove("squat", 0)); await p.waitForTimeout(1500);
   ok("Idle moves can be switched off", (await p.evaluate(() => coreMod.moveNow())) === null && (await p.evaluate(() => S.settings.moves)) === false);

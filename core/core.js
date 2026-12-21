@@ -60,6 +60,18 @@ const PARTS = [
   ...S2(s => ({ e: [s * .386, .84, .05], r: [.028, .05, .02], reg: NEUTRAL, w: .6, bn: s > 0 ? "foreA" : "foreB" })),
   ...S2(s => ({ e: [s * .13, .04, .05], r: [.038, .028, .085], reg: NEUTRAL, w: .6, bn: s > 0 ? "shinA" : "shinB" })),
 ];
+// tendons and landmarks: thin bright lines that draw the anatomy's seams (the linea alba and the abs' inscriptions,
+// collarbones, the groin's V, the kneecap tendons, the Achilles, the IT band down the outer thigh)
+const LINES = [
+  { a: [0, 1.33, .132], b: [0, .93, .118], bn: "torso" },
+  ...[1.19, 1.1, 1.01].map(y => ({ a: [-.082, y, .132], b: [.082, y, .132], bn: y > 1.02 ? "torso" : "root" })),
+  ...S2(s => ({ a: [s * .085, 1.29, .128], b: [s * .075, .95, .118], bn: "torso" })),
+  ...S2(s => ({ a: [s * .025, 1.535, .085], b: [s * .205, 1.56, .03], bn: "torso" })),
+  ...S2(s => ({ a: [s * .17, 1.0, .07], b: [s * .055, .87, .112], bn: "root" })),
+  ...S2(s => ({ a: [s * .112, .505, .08], b: [s * .122, .41, .07], bn: s > 0 ? "shinA" : "shinB" })),
+  ...S2(s => ({ a: [s * .13, .21, -.052], b: [s * .13, .065, -.035], bn: s > 0 ? "shinA" : "shinB" })),
+  ...S2(s => ({ a: [s * .19, .84, -.005], b: [s * .165, .52, .01], bn: s > 0 ? "thighA" : "thighB" })),
+].map(l => ({ ...l, r1: .0045, r2: .0045, line: true, n: Math.round(160 * Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]) / .2) }));
 // the skin: a faint shell over the whole body. Its points brighten where the surface turns away from you (a rim
 // light), which draws the figure's outline from any angle. Torso: a lofted oval (y, half-width, half-depth, z centre).
 const TORSO_SKIN = [[.86, .15, .1, -.01], [.95, .175, .115, 0], [1.05, .155, .11, .01], [1.15, .15, .115, .015], [1.28, .175, .125, .01], [1.4, .2, .125, 0], [1.5, .215, .11, -.01], [1.56, .16, .085, -.01]];
@@ -115,7 +127,7 @@ function buildFigure(total) {
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
   const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3(), U = new T.Vector3(), W = new T.Vector3();
   const all = [...PARTS.map((p, i) => ({ p, n: Math.round(total * wt[i] / sum), dn: Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))) })),
-    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
+    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: p.n, dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
   for (const { p, n, dn } of all) {
     if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
     // a spindle's frame: its axis, and two directions across it (u faces out of the body where it can)
@@ -124,7 +136,7 @@ function buildFigure(total) {
       const [a, b] = p.sp; L = len(a, b); ax.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
       U.set((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2 + .02); if (U.lengthSq() < 1e-6) U.set(0, 0, 1); U.addScaledVector(ax, -U.dot(ax)).normalize();
       W.crossVectors(ax, U).normalize();
-      strands = [...Array(p.k || 11)].map(() => ({ ph: Math.random() * 6.2832, rr: .6 + .4 * Math.sqrt(Math.random()) }));
+      strands = [...Array(p.k || 14)].map(() => ({ ph: Math.random() * 6.2832, rr: .9 + .1 * Math.random() }));
     }
     for (let k = 0; k < n; k++) {
       const shell = Math.random() < .78, s = shell ? .84 + .16 * Math.random() : Math.cbrt(Math.random()) * .84;
@@ -140,8 +152,8 @@ function buildFigure(total) {
         const [a, b] = p.sp, pk = p.pk || .5, prof = t => Math.pow(Math.sin(Math.PI * (t < pk ? .5 * t / pk : .5 + .5 * (t - pk) / (1 - pk))), .65);
         let t; do t = Math.random(); while (Math.random() > prof(t) * .9 + .1);
         let ph, rr;
-        if (Math.random() < .7) { const st = strands[(Math.random() * strands.length) | 0]; ph = st.ph + (Math.random() - .5) * .07; rr = st.rr; }
-        else { ph = Math.random() * 6.2832; rr = Math.random() < .7 ? .85 + .15 * Math.random() : Math.sqrt(Math.random()) * .85; }
+        if (Math.random() < .8) { const st = strands[(Math.random() * strands.length) | 0]; ph = st.ph + (Math.random() - .5) * .05; rr = st.rr; }
+        else { ph = Math.random() * 6.2832; rr = Math.random() < .8 ? .88 + .12 * Math.random() : Math.sqrt(Math.random()) * .88; }
         const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
         v.set(a[0] + ax.x * t * L, a[1] + ax.y * t * L, a[2] + ax.z * t * L).addScaledVector(U, cu * rr).addScaledVector(W, cw * rr);
         q.copy(U).multiplyScalar(Math.cos(ph)).addScaledVector(W, Math.sin(ph)).normalize();
@@ -160,6 +172,7 @@ function buildFigure(total) {
         q.copy(d).addScaledVector(ax, -d.dot(ax)); if (q.lengthSq() < 1e-4) q.set(1, 0, 0); q.normalize();
         w2.set(p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t, p.a[2] + (p.b[2] - p.a[2]) * t);
         v.copy(w2).addScaledVector(q, r * (p.skin ? 1 : s));
+        if (p.line) { const cx = /^(thigh|shin)/.test(p.bn) ? Math.sign(w2.x) * .12 : 0; q.set(w2.x - cx, 0, w2.z).normalize(); }   // a line faces out of the body
       }
       // a second bone near a joint (elbow, knee, hip, shoulder, neck, waist): the particle follows both, so a bent
       // limb stays one continuous shape instead of two pieces with a gap
@@ -169,8 +182,8 @@ function buildFigure(total) {
         const dd = Math.hypot(v.x - j.at[0], v.y - j.at[1], v.z - j.at[2]); if (dd >= JOINT_R) continue;
         const ww = .5 * (1 - smooth01(dd / JOINT_R)); if (ww > w) { w = ww; b2 = other; }
       }
-      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : 0);
-      tier.push(p.prop || p.skin ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
+      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin || p.line ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : p.line ? 2 : 0);
+      tier.push(p.prop || p.skin || p.line ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
     }
   }
   // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
@@ -241,9 +254,19 @@ void main() {
   // rim light: points where the surface turns away from you glow, which outlines the body and each muscle
   vec3 nv = normalize(mat3(modelViewMatrix) * nd);
   float rim = smoothstep(.45, .95, 1. - abs(dot(nv, normalize(-mv.xyz))));
-  vA *= .85 + .45 * rim;
+  // a key light from above and to one side (fixed to the view): each muscle is lit as its own bulge, bright where it
+  // faces the light and dark where it turns under, so the seams between muscles read as shadow lines
+  vec3 Lk = normalize(vec3(-.45, .8, .5));
+  float lam = max(0., dot(nv, Lk)), lit = lam * lam * (3. - 2. * lam);
+  float facing = dot(nv, normalize(-mv.xyz));
+  vA *= ((.18 + 1.45 * lit) + .45 * rim) * (.35 + .65 * smoothstep(-.35, .15, facing));
+  vCol = mix(vCol * .55, vCol * 1.1 + .05, lit);
+  sz *= .8 + .35 * lit;
+  // tendons and landmarks: thin, steady, bright lines
+  if (aSkin > 1.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));   // hidden when it faces away
+    vCol = mix(uCalm, vec3(1.), .55); vA = (.35 + .5 * lit + .3 * rim) * (.85 + .15 * tw) * face; sz = .75; }
   // the skin: a faint shell, bright only at its edges (the outline)
-  if (aSkin > .5) {
+  else if (aSkin > .5) {
     float edge = smoothstep(.6, .97, 1. - abs(dot(nv, normalize(-mv.xyz))));
     vCol = mix(uCalm, vec3(1.), .3 + .3 * edge); vA = (.025 + 1.15 * edge) * (.85 + .15 * tw); sz = .8 + .9 * edge;
   }
@@ -411,6 +434,7 @@ export function select(m) { sel = REG.indexOf(m); }
 export function show() { visible = true; R.domElement.style.display = ""; size(); start(); }
 export function hide() { visible = false; R.domElement.style.display = "none"; stop(); }
 export function reset() { view.rot = .35; view.vrot = 0; view.tilt = .06; view.distTo = 5; sel = -1; }
+export function viewRot() { return view.rot; }
 export function setRot(r) { view.rot = r; view.vrot = 0; view.idleAt = performance.now(); }
 export function quality(l) { if (l !== undefined) { Q.level = l; applyQ(); } return Q.level; }
 export function drawnRegions() { const a = fig.geometry.getAttribute("aReg").array, n = fig.geometry.drawRange.count, c = Array(9).fill(0); for (let i = 0; i < Math.min(n, a.length); i++) c[a[i]]++; return c; }
@@ -537,15 +561,17 @@ const act = { m: null, t: 0, amt: 0, next: 0, order: [], atRest: false };
 const HEART0 = HEART.clone().setY(HEART.y - CENTER_Y);
 let movesOn = true;
 export function setMoves(on) { movesOn = !!on; }
-export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = 1; act.hold = at > 0; } start(); }
+export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = 1; act.hold = at > 0; act.free = false; } start(); }
 export function movesPlayed() { return act.count || 0; }
 export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
 function moveFrame(now, dt) {
-  const busy = !movesOn || !!focus || lensOn || sel >= 0 || view.hold || P.size > 0 || cineT >= 0;
+  // a drag or a pinch doesn't stop a move: you can turn the figure and look at it while it plays
+  const busy = !movesOn || !!focus || lensOn || sel >= 0 || cineT >= 0;
+  if (act.m && (view.hold || P.size > 0)) act.free = true;   // once you turn it, it stays where you put it until the move ends
   if (busy) act.next = Math.max(act.next, now + 2500);
   if (!act.m && !busy && now > act.next && now - view.idleAt > 2500) {
     if (!act.order.length) act.order = MOVES.map((_, i) => i).sort(() => Math.random() - .5);
-    act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false; act.count = (act.count || 0) + 1;
+    act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false; act.free = false; act.count = (act.count || 0) + 1;
   }
   if (!act.m && act.atRest) return;
   act.amt += ((act.m && !busy ? 1 : 0) - act.amt) * Math.min(1, dt * (busy ? 7 : 3));
@@ -557,12 +583,12 @@ function moveFrame(now, dt) {
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
   { const pv = act.m ? visAt(act.m, act.t) : null; for (let i = 0; i < u.uPropV.value.length; i++) u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; }
   // some moves need room (a swimmer lies flat, a javelin flies): the camera eases back for them
-  if (act.m && act.m.dist && !view.hold && P.size < 2) { view.distTo = 5 + (act.m.dist - 5) * act.amt; act.zoomed = true; } else if (act.zoomed && !act.m) { view.distTo = 5; act.zoomed = false; }
+  if (act.m && act.m.dist && !view.hold && P.size < 2 && !act.free) { view.distTo = 5 + (act.m.dist - 5) * act.amt; act.zoomed = true; } else if (act.zoomed && !act.m) { view.distTo = 5; act.zoomed = false; }
   // the muscles' anchor points ride along, so tags, taps and the energy that flies to a muscle land where it is now
   restAnchors.forEach((a, i) => a.forEach((v, k) => anchors[i][k].set(...boneApply(M[v.bone], [v.x, v.y, v.z]))));
   u.uHeart.value.set(...boneApply(M[BONE.torso], [HEART0.x, HEART0.y, HEART0.z]));
   // turn toward the angle the move reads best from
-  if (act.m && !view.hold) { let d = act.m.face - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * .9) * act.amt; }
+  if (act.m && !view.hold && !act.free) { let d = act.m.face - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * .9) * act.amt; }
   act.atRest = !act.m;
 }
 

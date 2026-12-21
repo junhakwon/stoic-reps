@@ -53,11 +53,16 @@ pull-ups, squats, a barbell deadlift and back squat, and sport
 routines: a track sprint, freestyle swimming, a javelin throw, boxing, soccer keepy-uppies and a shot, a football throw,
 tennis strokes. It has a light skeleton (`core/moves.js`, pure math, tested in `tests/moves.test.mjs`): poses are
 interpolated with monotone cubic curves, hands, head and shins follow through slightly late, and balls fly real
-parabolas. Each particle rides one or two bones in the shader (blended at the joints). Touching the Core, the lens,
-logging or the weekly replay stop it at once. Off in More → Settings → Idle moves.
+parabolas. Each particle rides one or two bones in the shader (blended at the joints). Each joint's curve is also blurred over a short window of
+time (wider for the hips and chest than the hands), so moves flow instead of stepping from key to key; in swings and
+throws the hips turn before the shoulders; feet never sink through the floor (the body rises instead). You can turn or
+pinch the figure while it plays; it keeps your angle until the move ends. A tap on a muscle, the lens, logging or the
+weekly replay stop it. Off in More → Settings → Idle moves.
 
 The figure's muscles follow the anatomy (three-headed deltoids, fanned pecs and lats, a six-pack, obliques, serratus,
-the quads, hamstrings and calves), drawn as points strung along fibre lines. A faint skin shell, lit at its edges,
+the quads, hamstrings and calves), drawn as points strung along fibre lines on each muscle's surface and lit by a key light from above, so each muscle
+reads as its own bulge with shadow seams between them. Thin bright lines mark the tendons and landmarks (the abs' centre
+line and inscriptions, collarbones, the groin's V, kneecap tendons, Achilles, IT band). A faint skin shell, lit at its edges,
 outlines the body from any angle.
 
 A first visit (nothing saved on the device) shows the app with sample data, so a shared link shows what it can do.

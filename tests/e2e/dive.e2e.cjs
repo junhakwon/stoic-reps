@@ -46,7 +46,8 @@ const seed = () => {
   ok("List shows the same history as a list", (await p.$$(".hlist li")).length === h.n);
   await p.click("[data-close-modal]");
 
-  await p.click('[data-act="dive-exit"]'); await p.waitForTimeout(1500);
+  await p.click('[data-act="dive-exit"]');
+  await p.waitForFunction(() => !coreMod.diving() && document.getElementById("dive-ui").hidden, null, { timeout: 5000 }).catch(() => {});   // the flight back (slow on a software renderer)
   ok("‹ Core flies back to the figure", !(await p.evaluate(() => coreMod.diving())) && (await p.evaluate(() => document.getElementById("dive-ui").hidden)) && !!(await p.$("#core-stage")));
 
   const p2 = await (await b.newContext({ ...devices["iPhone 13"], reducedMotion: "reduce" })).newPage();
