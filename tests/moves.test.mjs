@@ -41,10 +41,19 @@ test("props show only during their move and fade in and out", () => {
   assert.equal(BONES[BONE.world].p, -1);
 });
 test("a thrown javelin leaves the hand: held before the release, flying after", () => {
-  const j = MOVES.find(x => x.name === "javelin"), rt = j.hops[0][0];
+  const j = MOVES.find(x => x.name === "javelin"), rt = j.throw.t0;
   assert.ok(visAt(j, rt - .1)[PROP.javelin] > .9 && visAt(j, rt - .1)[PROP.jfly] < .1);
   assert.ok(visAt(j, rt + .3)[PROP.javelin] < .1 && visAt(j, rt + .3)[PROP.jfly] > .9);
   const a = poseAt(j, rt + .2).ballAt, b = poseAt(j, rt + 1).ballAt; assert.ok(b[2] > a[2] + 1, "it flies forward");
+});
+test("a thrown ball or javelin leaves from the hand itself and flies a real projectile's arc", () => {
+  for (const name of ["javelin", "football"]) {
+    const m = MOVES.find(x => x.name === name), T = m.throw, M = matrices(poseAt(m, T.t0));
+    const hand = apply(M[BONE.prop], HAND_A.map((v, i) => v + T.grip[i])), b0 = poseAt(m, T.t0).ballAt;
+    assert.ok(Math.hypot(...b0.map((v, i) => v - hand[i])) < 1e-9, `${name} starts in the hand`);
+    const y = s => poseAt(m, T.t0 + s).ballAt[1], acc = (y(.3) - 2 * y(.2) + y(.1)) / .01;
+    assert.ok(Math.abs(acc + 9.81) < .01, `${name} falls under gravity (${acc})`);
+  }
 });
 test("the soccer ball is on the foot at each touch and flies on an arc between", () => {
   const m = MOVES.find(x => x.name === "soccer"), [t0, from, t1, to, h] = m.hops[1];

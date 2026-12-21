@@ -229,14 +229,14 @@ function javelinMove() {
   let t = 1.6; for (let i = 0; i < 6; i++) { keys.push([t, i % 2 ? JAV.runB : JAV.runA]); t += .3; }
   keys.push([t + .25, JAV.draw], [t + .55, JAV.cross], [t + .8, JAV.block]);
   const rt = t + 1.08; keys.push([rt, P(JAV.release, { "~javelin": 1, "~jfly": 0 })], [rt + .02, P(JAV.release, { "~javelin": 0, "~jfly": 1 })]);
-  keys.push([rt + .45, JAV.follow], [rt + 2.2, P(JAV.follow, { "~jfly": 0 })], [rt + 3.3, R0]);
-  const hand = where(JAV.release, "prop", add(HAND_A, [0, 0, .05]));
+  keys.push([rt + .45, JAV.follow], [rt + 1.35, P(JAV.follow, { "~jfly": 0 })], [rt + 2.2, JAV.follow], [rt + 3.3, R0]);
   // the javelin doesn't swing with the arm: a thrower keeps it pointing down the runway, tip a little up on the run, then
   // raised to the release angle (the angle it flies at) from the withdrawal on, while the arm pulls through along it
   const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const aim = t => { const a = .17 + (.45 - .17) * ss((t - (rt - 1.4)) / .6); return [0, Math.sin(a), Math.cos(a)]; };
   const aimW = t => ss(t / .9) * (1 - ss((t - rt) / .6));   // eased in as it's picked up, out after it's let go
-  return { keys, aim, aimW, hops: [[rt, hand, rt + 2.0, add(hand, [.25, -1.2, 5.2]), 1.1]], ballSpin: [[rt, [-.45, 0, 0]], [rt + 2, [.45, 0, 0]]] };
+  // it leaves the hand along its own line (the angle the wrist held it at) at 16 m/s, and its nose follows the arc down
+  return { keys, aim, aimW, throw: { t0: rt, grip: [0, 0, 0], v: dirV(16, .45, 0), spin: 0 } };
 }
 
 // ---------- boxing: guard, jabs, crosses, hooks, a slip ----------
@@ -295,9 +295,10 @@ const QB = {
 QB.set = hips(QB.set, .45); QB.throw = hips(QB.throw, -.3); QB.follow = hips(QB.follow, -.4);
 function footballMove() {
   const keys = [[0, R0], [.9, P(QB.hold, { "~football": 1 })], [1.5, QB.hold], [1.8, QB.drop(1)], [2.1, QB.drop(2)], [2.4, QB.drop(3)], [2.75, QB.set], [3.5, QB.set]];
-  const rt = 3.85; keys.push([rt, P(QB.throw, { "~football": 1, "~ffly": 0 })], [rt + .02, P(QB.throw, { "~football": 0, "~ffly": 1 })], [rt + .4, QB.follow], [rt + 2.1, P(QB.follow, { "~ffly": 0 })], [rt + 3.1, R0]);
-  const hand = where(QB.throw, "prop", add(HAND_A, [0, -.02, .06]));
-  return { keys, hops: [[rt, hand, rt + 1.9, add(hand, [.1, .3, 7]), 1.6]], ballSpin: [[rt, [-.4, 0, 0]], [rt + 1.9, [-.4, 0, 60]]] };
+  const rt = 3.85; keys.push([rt, P(QB.throw, { "~football": 1, "~ffly": 0 })], [rt + .02, P(QB.throw, { "~football": 0, "~ffly": 1 })], [rt + .4, QB.follow],
+    [rt + .95, P(QB.follow, { "~ffly": 0 })], [rt + 2.1, QB.follow], [rt + 3.1, R0]);
+  // a real pass: out of the hand at 12 m/s, 17° up, a tight spiral (7 turns a second), nose following its path
+  return { keys, throw: { t0: rt, grip: [0, -.02, .06], v: dirV(12, .3, .015), spin: 44 } };
 }
 
 // ---------- tennis: forehand, backhand, serve ----------
@@ -351,7 +352,7 @@ export const MOVES = [
   { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },
   { name: "boxing", props: ["gloves"], face: .3, keys: (() => { const k = [[0, R0]]; for (let i = 0; i < boxSeq.length; i += 2) k.push([boxSeq[i + 1] * 1.25, BOX[boxSeq[i]]]); k.push([7.9, R0]); return k; })() },
   { name: "soccer", face: .55, ...soccerMove() },
-  { name: "football", face: .9, dist: 5.6, ...footballMove() },
+  { name: "football", face: 1.3, dist: 5.6, ...footballMove() },
   { name: "tennis", props: ["racket"], face: .25, ...tennisMove() },
 ];
 export const duration = m => m.keys[m.keys.length - 1][0];
@@ -391,6 +392,21 @@ function compile(m) {
 // follow-through: hands, feet, the head and whatever is held trail their parents by a beat
 const LAG = { foreA: .06, foreB: .06, prop: .09, head: .1, shinA: .045, shinB: .045 };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// a launch velocity: speed (m/s), angle up from level, a slight turn to the side (both radians), heading +z
+function dirV(sp, up, side) { return [sp * Math.cos(up) * Math.sin(side), sp * Math.sin(up), sp * Math.cos(up) * Math.cos(side)]; }
+// a throw: from wherever the hand really is at the release (the pose there, follow-through and all), then a real
+// projectile: x = x0 + v t + g t^2 / 2, stopping where it would reach the ground; its long axis (+z) follows its path
+// and it spins about that axis
+const G = 9.81;
+function throwAt(m, t) {
+  const T = m.throw, M = matrices(poseAt(m, T.t0, 1, true));
+  const x0 = T._x0 || (T._x0 = apply(M[BONE.prop], add(HAND_A, T.grip))), v = T.v;
+  const land = T._land || (T._land = (v[1] + Math.sqrt(v[1] * v[1] + 2 * G * (x0[1] - .05))) / G);
+  const s = Math.max(0, Math.min(land, t - T.t0)), vy = v[1] - G * s, sp = Math.hypot(v[0], vy, v[2]);
+  const pos = [x0[0] + v[0] * s, x0[1] + v[1] * s - G * s * s / 2, x0[2] + v[2] * s];
+  const y = Math.asin(v[0] / sp), x = Math.atan2(-vy, v[2]);
+  return { pos, rot: [x, y, (T.spin || 0) * s] };
+}
 // where the ball is: on a hop it flies a real arc (straight across, a parabola up and down)
 function ballAt(m, t) {
   const H = m.hops; if (!H) return null;
@@ -407,7 +423,7 @@ function ballAt(m, t) {
 const TAPS = [...Array(21)].map((_, k, a) => -2.4 + 4.8 * k / (a.length - 1)), TAPW = (() => { const w = TAPS.map(x => Math.exp(-x * x / 2)), s = w.reduce((a, b) => a + b); return w.map(x => x / s); })();
 const SIG_K = 1.3;   // overall width of the blur
 const SIGMA = { at: .1, root: .1, torso: .09, head: .08, thighA: .07, thighB: .07, shinA: .06, shinB: .06, armA: .065, armB: .065, foreA: .055, foreB: .055, prop: .05 };
-export function poseAt(m, t, amt = 1) {
+export function poseAt(m, t, amt = 1, noBall = false) {
   const { T, ch } = compile(m), p = {}, end = T[T.length - 1];
   // (both ramps are smootherstep curves, so neither puts a kink into the motion where it starts or stops)
   const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10); };
@@ -431,6 +447,7 @@ export function poseAt(m, t, amt = 1) {
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
   if (m.aim) aimProp(m, t, p);
+  if (m.throw && !noBall) { const f = throwAt(m, t); p.ballAt = f.pos; p.ball = f.rot; }
   const b = ballAt(m, t); if (b) p.ballAt = b;
   if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
   if (amt !== 1) for (const n in p) if (n !== "ballAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);

@@ -221,8 +221,20 @@ const PROP_GEO = [
   { disk: at(0, -.47, 0), R: [.115, .155], plane: "yz", prop: "racket", bn: "prop", n: 200, alpha: .45 },
   { a: at(0, 0, -.72), b: at(0, 0, .8), r1: .012, r2: .006, prop: "javelin", bn: "prop", n: 480 },
   { a: [0, 0, -.72], b: [0, 0, .8], r1: .012, r2: .006, prop: "jfly", bn: "ball", n: 480 },
-  { e: at(0, -.01, .03), r: [.062, .072, .072], prop: "gloves", bn: "foreA", n: 360, tint: 1 },
-  { e: atB(0, -.01, .03), r: [.062, .072, .072], prop: "gloves", bn: "foreB", n: 360, tint: 1 },
+  // boxing gloves: a padded mitt bigger than the fist, a blunt striking roll over the knuckles, the thumb sewn to the
+  // mitt's front, a laced cuff up the wrist with a strap round it (the hand hangs palm-in, so the palm side faces in)
+  ...S2(s => {
+    const g = (dx, dy, dz) => (s > 0 ? at : atB)(s * dx, dy, dz), bn = s > 0 ? "foreA" : "foreB", o = { prop: "gloves", bn, tint: 1 };
+    return [
+      { e: g(.004, -.05, .014), r: [.064, .088, .074], n: 460, ...o },
+      { e: g(.006, -.112, .014), r: [.06, .042, .07], n: 200, ...o },
+      { e: g(.012, -.03, .02), r: [.05, .05, .07], n: 120, ...o },
+      { e: g(-.016, -.058, .086), r: [.032, .058, .028], n: 140, ...o },
+      { a: g(0, .005, .012), b: g(0, .12, .006), r1: .058, r2: .049, n: 280, ...o },
+      { ring: g(0, .06, .01), R: [.062, .062], plane: "xz", n: 110, ...o },
+      { ring: g(0, .115, .006), R: [.052, .052], plane: "xz", n: 70, ...o },
+    ];
+  }).flat(),
   { e: [0, 0, 0], r: [.04, .04, .04], prop: "tball", bn: "ball", n: 140, tint: 1 },
   { e: [0, 0, 0], r: [.05, .05, .095], prop: "ffly", bn: "ball", n: 300, tint: 1 },
   // the deadlift's bar rides hand A and reaches across to hand B; the back squat's rests on the shoulders (torso)
@@ -761,7 +773,7 @@ const act = { m: null, t: 0, amt: 0, next: 0, order: [], atRest: false };
 const HEART0 = HEART.clone().setY(HEART.y - CENTER_Y);
 let movesOn = true;
 export function setMoves(on) { movesOn = !!on; }
-export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = 1; act.hold = at > 0; act.free = false; } start(); }
+export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = act.lin = 1; act.hold = at > 0; act.free = false; } start(); }
 export function movesPlayed() { return act.count || 0; }
 export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
 function moveFrame(now, dt) {
