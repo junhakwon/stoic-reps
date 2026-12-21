@@ -8,7 +8,7 @@ const seed = () => {
   const add = (d, ex, reps, n, kg = 0) => { for (let i = 0; i < n; i++) sets.push({ t: now - d * day - 3600e3 + i * 60e3, ex, reps, kg, v: 0, gtg: false }); };
   for (let w = 20; w >= 0; w--) { add(w * 7 + 2, "pushup", 18 + (20 - w) % 6, 3); if (w % 3 === 0) add(w * 7 + 5, "pushup", 12, 3, 5 + (20 - w) / 3); }
   add(0, "pushup", 30, 3);   // a record today
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs: [], settings: { ui: "full", look: "gotham" } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs: [], settings: { ui: "full", uiV: 1, look: "gotham" } }));
 };
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });

@@ -5,76 +5,175 @@
 import * as T from "../vendor/three-core.min.js";
 import { buildTunnel } from "./dive.js";
 import { buildSky } from "./sky.js";
-import { BONE, BONES, HAND_A, MOVES, matrices, poseAt, propAt, duration, apply as boneApply } from "./moves.js";
+import { BONE, BONES, HAND_A, HAND_B, PROP, PROPS as PROP_NAMES, JOINT_R, joints, MOVES, matrices, poseAt, visAt, duration, apply as boneApply } from "./moves.js";
 
 const REG = ["shoulders", "chest", "lats", "arms", "forearms", "core", "quads", "calves"];   // 0-7; 8 = the rest of the body
 const NEUTRAL = 8;
 
-// ---------- the figure: body parts as ellipsoids (c, r) and tapered capsules (a, b, r1, r2), about 2 units tall ----------
+// ---------- the figure: anatomical muscles drawn in light, inside a faint skin ----------
+// Muscles are spindles (sp: a tapered belly from origin a to insertion b, max radius r, cross-section fw x fd,
+// thickest at "pk" along it) with their particles strung along fibre lines, or ellipsoids (e, r) for blocky ones
+// like the abdominals. reg: the muscle group it lights for; bn: the bone it rides.
 const S2 = (f) => [f(1), f(-1)];   // a part on both sides of the body
+const fan = (n, o1, o2, ins, r, extra) => [...Array(n)].map((_, k) => { const t = n > 1 ? k / (n - 1) : .5;
+  return { sp: [o1.map((x, i) => x + (o2[i] - x) * t), ins], r, ...extra }; });
 const PARTS = [
-  { e: [0, 1.79, 0], r: [.105, .13, .115], reg: NEUTRAL, w: .7, bn: "head" },                                       // head
-  { a: [0, 1.57, 0], b: [0, 1.67, 0], r1: .055, r2: .05, reg: NEUTRAL, w: .7, bn: "head" },                       // neck
-  { e: [0, 1.555, -.035], r: [.17, .05, .07], reg: NEUTRAL, w: .7, br: .6, bn: "torso" },                          // traps
-  ...S2(s => ({ e: [s * .235, 1.485, 0], r: [.085, .09, .09], reg: 0, br: .5, bn: (s > 0 ? "armA" : "armB") })),                     // shoulders
-  ...S2(s => ({ e: [s * .097, 1.395, .07], r: [.105, .075, .055], reg: 1, br: 1, bn: "torso" })),                  // chest
-  ...S2(s => ({ e: [s * .155, 1.265, -.06], r: [.072, .135, .06], reg: 2, br: 1, bn: "torso" })),                  // lats
-  { e: [0, 1.37, -.085], r: [.15, .12, .045], reg: NEUTRAL, w: .7, br: .9, bn: "torso" },                           // upper back
-  { a: [0, 1.02, .03], b: [0, 1.27, .04], r1: .13, r2: .14, reg: 5, br: .8, bn: "torso" },                         // core
-  { e: [0, .935, 0], r: [.16, .09, .1], reg: NEUTRAL, w: .7, bn: "root" },                                         // pelvis
-  ...S2(s => ({ a: [s * .262, 1.44, 0], b: [s * .318, 1.16, 0], r1: .056, r2: .045, reg: 3, br: .3, bn: (s > 0 ? "armA" : "armB") })),     // upper arms
-  ...S2(s => ({ a: [s * .322, 1.135, 0], b: [s * .372, .9, .04], r1: .046, r2: .032, reg: 4, bn: (s > 0 ? "foreA" : "foreB") })),           // forearms
-  ...S2(s => ({ e: [s * .386, .84, .05], r: [.03, .05, .022], reg: NEUTRAL, w: .8, bn: (s > 0 ? "foreA" : "foreB") })),                     // hands
-  ...S2(s => ({ a: [s * .1, .9, .01], b: [s * .12, .5, .02], r1: .088, r2: .06, reg: 6, bn: (s > 0 ? "thighA" : "thighB") })),              // thighs
-  ...S2(s => ({ a: [s * .12, .47, -.012], b: [s * .13, .1, -.02], r1: .056, r2: .035, reg: 7, bn: (s > 0 ? "shinA" : "shinB") })),         // calves
-  ...S2(s => ({ e: [s * .13, .04, .05], r: [.04, .03, .09], reg: NEUTRAL, w: .7, bn: (s > 0 ? "shinA" : "shinB") })),                       // feet
+  // shoulders: the deltoid's three heads capping the joint
+  ...S2(s => ({ sp: [[s * .165, 1.525, .065], [s * .305, 1.31, .045]], r: .042, fd: .8, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .225, 1.545, 0], [s * .312, 1.3, .005]], r: .05, fd: .85, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .17, 1.52, -.07], [s * .3, 1.32, -.035]], r: .04, fd: .8, pk: .35, reg: 0, bn: s > 0 ? "armA" : "armB" })),
+  // chest: the pectoral fans from the sternum and collarbone into the upper arm
+  ...S2(s => fan(6, [s * .02, 1.27, .115], [s * .02, 1.47, .1], [s * .245, 1.405, .06], .03, { fd: .55, pk: .4, reg: 1, br: 1, bn: "torso" })).flat(),
+  ...S2(s => fan(3, [s * .05, 1.505, .085], [s * .15, 1.52, .07], [s * .25, 1.41, .06], .028, { fd: .55, pk: .45, reg: 1, br: 1, bn: "torso" })).flat(),
+  // lats: a V of wide flat sheets from the spine and hips up into the armpit
+  ...S2(s => fan(6, [s * .025, .99, -.1], [s * .04, 1.32, -.11], [s * .205, 1.37, -.035], .033, { fd: .45, pk: .55, reg: 2, br: 1, bn: "torso" })).flat(),
+  ...S2(s => ({ sp: [[s * .12, 1.0, -.06], [s * .2, 1.33, -.04]], r: .04, fd: .6, pk: .55, reg: 2, br: 1, bn: "torso" })),
+  // arms: biceps in front, the triceps' long and lateral heads behind
+  ...S2(s => ({ sp: [[s * .265, 1.42, .045], [s * .322, 1.17, .05]], r: .037, pk: .58, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .245, 1.43, -.035], [s * .315, 1.16, -.045]], r: .04, pk: .4, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
+  ...S2(s => ({ sp: [[s * .295, 1.4, -.005], [s * .33, 1.2, -.03]], r: .029, pk: .45, reg: 3, br: .3, bn: s > 0 ? "armA" : "armB" })),
+  // forearms: flexors on the inside, extensors on the back, brachioradialis on top, all tapering to the wrist
+  ...S2(s => ({ sp: [[s * .315, 1.13, .03], [s * .37, .91, .055]], r: .031, pk: .28, reg: 4, bn: s > 0 ? "foreA" : "foreB" })),
+  ...S2(s => ({ sp: [[s * .34, 1.135, -.02], [s * .378, .91, .015]], r: .028, pk: .28, reg: 4, bn: s > 0 ? "foreA" : "foreB" })),
+  ...S2(s => ({ sp: [[s * .31, 1.21, .035], [s * .36, .95, .05]], r: .024, pk: .3, reg: 4, bn: s > 0 ? "foreA" : "foreB" })),
+  // core: the six-pack in three rows, a lower block, the obliques down the sides, serratus fingers under the arm
+  ...S2(s => [1.235, 1.145, 1.055].map(y => ({ e: [s * .043, y, .125], r: [.038, .038, .026], reg: 5, br: .8, bn: "torso" }))).flat(),
+  ...S2(s => ({ sp: [[s * .04, 1.01, .125], [s * .03, .9, .11]], r: .033, fd: .7, reg: 5, br: .8, bn: "root" })),
+  ...S2(s => ({ sp: [[s * .125, 1.24, .065], [s * .085, .95, .1]], r: .042, fd: .6, pk: .55, reg: 5, br: .8, bn: "torso" })),
+  ...S2(s => [1.33, 1.28, 1.23].map(y => ({ sp: [[s * .155, y + .02, .02], [s * .115, y - .02, .085]], r: .016, reg: 5, br: .8, bn: "torso" }))).flat(),
+  // legs: the quads' heads (the inner one a teardrop over the knee), adductors, hamstrings behind
+  ...S2(s => ({ sp: [[s * .095, .88, .075], [s * .118, .52, .075]], r: .05, pk: .45, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .155, .86, .01], [s * .15, .54, .03]], r: .056, fd: .85, pk: .45, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .075, .72, .055], [s * .095, .52, .055]], r: .045, pk: .72, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .035, .86, .02], [s * .09, .6, .0]], r: .04, pk: .35, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  ...S2(s => ({ sp: [[s * .11, .85, -.065], [s * .125, .54, -.055]], r: .05, pk: .5, reg: 6, bn: s > 0 ? "thighA" : "thighB" })),
+  // calves: the gastrocnemius' two heads, the soleus under them, tibialis down the shin
+  ...S2(s => ({ sp: [[s * .095, .47, -.05], [s * .118, .21, -.04]], r: .045, pk: .32, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
+  ...S2(s => ({ sp: [[s * .155, .47, -.04], [s * .14, .25, -.035]], r: .039, pk: .32, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
+  ...S2(s => ({ sp: [[s * .127, .37, -.03], [s * .13, .11, -.03]], r: .034, pk: .45, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
+  ...S2(s => ({ sp: [[s * .143, .45, .025], [s * .133, .12, .035]], r: .024, pk: .35, reg: 7, bn: s > 0 ? "shinA" : "shinB" })),
+  // the rest (not a tracked group, a soft neutral glow): traps, neck, glutes, the head, hands and feet
+  ...S2(s => fan(4, [s * .01, 1.66, -.045], [s * .01, 1.3, -.1], [s * .2, 1.52, -.04], .028, { fd: .5, reg: NEUTRAL, w: .7, br: .6, bn: "torso" })).flat(),
+  ...S2(s => ({ sp: [[s * .04, 1.69, .02], [s * .025, 1.53, .085]], r: .022, reg: NEUTRAL, w: .7, bn: "head" })),
+  ...S2(s => ({ e: [s * .085, .9, -.085], r: [.085, .095, .068], reg: NEUTRAL, w: .8, bn: "root" })),
+  { e: [0, 1.79, 0], r: [.095, .12, .105], reg: NEUTRAL, w: .45, bn: "head" },
+  ...S2(s => ({ e: [s * .386, .84, .05], r: [.028, .05, .02], reg: NEUTRAL, w: .6, bn: s > 0 ? "foreA" : "foreB" })),
+  ...S2(s => ({ e: [s * .13, .04, .05], r: [.038, .028, .085], reg: NEUTRAL, w: .6, bn: s > 0 ? "shinA" : "shinB" })),
 ];
-// things the figure holds or hangs from during its idle moves (core/moves.js): 1 bat, 2 golf club, 3 pull-up bar
-const H = HAND_A, at = (dx, dy, dz) => [H[0] + dx, H[1] + dy, H[2] + dz];
-const PROPS = [
-  { a: at(0, 0, -.07), b: at(0, 0, .8), r1: .017, r2: .036, prop: 1, bn: "prop", n: 700 },
-  { a: at(0, .05, 0), b: at(0, -.86, .02), r1: .015, r2: .012, prop: 2, bn: "prop", n: 480 },
-  { e: at(0, -.9, .06), r: [.025, .03, .06], prop: 2, bn: "prop", n: 160 },
-  { a: [-.62, 2.1, .04], b: [.62, 2.1, .04], r1: .022, r2: .022, prop: 3, bn: "world", n: 650 },
+// the skin: a faint shell over the whole body. Its points brighten where the surface turns away from you (a rim
+// light), which draws the figure's outline from any angle. Torso: a lofted oval (y, half-width, half-depth, z centre).
+const TORSO_SKIN = [[.86, .15, .1, -.01], [.95, .175, .115, 0], [1.05, .155, .11, .01], [1.15, .15, .115, .015], [1.28, .175, .125, .01], [1.4, .2, .125, 0], [1.5, .215, .11, -.01], [1.56, .16, .085, -.01]];
+const SKIN = [
+  { torso: TORSO_SKIN, n: 2600 },
+  { e: [0, 1.79, 0], r: [.108, .135, .12], bn: "head", n: 700 },
+  { a: [0, 1.55, -.005], b: [0, 1.69, .005], r1: .06, r2: .052, bn: "head", n: 200, open: true },
+  ...S2(s => ({ a: [s * .25, 1.46, 0], b: [s * .32, 1.15, 0], r1: .067, r2: .052, bn: s > 0 ? "armA" : "armB", n: 420, open: true })),
+  ...S2(s => ({ a: [s * .32, 1.15, .005], b: [s * .375, .9, .04], r1: .052, r2: .036, bn: s > 0 ? "foreA" : "foreB", n: 340, open: true })),
+  ...S2(s => ({ e: [s * .386, .84, .05], r: [.033, .058, .026], bn: s > 0 ? "foreA" : "foreB", n: 120 })),
+  ...S2(s => ({ a: [s * .1, .9, .005], b: [s * .12, .49, .01], r1: .098, r2: .068, bn: s > 0 ? "thighA" : "thighB", n: 620, open: true })),
+  ...S2(s => ({ a: [s * .12, .49, -.01], b: [s * .13, .09, -.01], r1: .066, r2: .04, bn: s > 0 ? "shinA" : "shinB", n: 440, open: true })),
+  ...S2(s => ({ e: [s * .13, .04, .05], r: [.045, .034, .095], bn: s > 0 ? "shinA" : "shinB", n: 140 })),
+];
+// things the figure holds, hits or hangs from during its idle moves (core/moves.js). Hand-held ones ride the "prop"
+// bone (hand A, the wrist); thrown and kicked ones ride the free "ball" bone, modelled around the origin.
+const H = HAND_A, at = (dx, dy, dz) => [H[0] + dx, H[1] + dy, H[2] + dz], atB = (dx, dy, dz) => [HAND_B[0] + dx, HAND_B[1] + dy, HAND_B[2] + dz];
+const PROP_GEO = [
+  { a: at(0, 0, -.07), b: at(0, 0, .8), r1: .017, r2: .036, prop: "bat", bn: "prop", n: 700 },
+  { a: at(0, .05, 0), b: at(0, -.86, .02), r1: .015, r2: .012, prop: "club", bn: "prop", n: 480 },
+  { e: at(0, -.9, .06), r: [.025, .03, .06], prop: "club", bn: "prop", n: 160 },
+  { a: [-.62, 2.1, .04], b: [.62, 2.1, .04], r1: .022, r2: .022, prop: "bar", bn: "world", n: 650 },
+  { e: [0, 0, 0], r: [.11, .11, .11], prop: "sball", bn: "ball", n: 650 },
+  { e: at(0, -.02, .06), r: [.05, .05, .095], prop: "football", bn: "prop", n: 300, tint: 1 },
+  { a: at(0, .05, 0), b: at(0, -.28, 0), r1: .015, r2: .017, prop: "racket", bn: "prop", n: 160 },
+  { ring: at(0, -.47, 0), R: [.125, .165], prop: "racket", bn: "prop", n: 460 },
+  { disk: at(0, -.47, 0), R: [.115, .155], plane: "yz", prop: "racket", bn: "prop", n: 200, alpha: .45 },
+  { a: at(0, 0, -.72), b: at(0, 0, .8), r1: .012, r2: .006, prop: "javelin", bn: "prop", n: 480 },
+  { a: [0, 0, -.72], b: [0, 0, .8], r1: .012, r2: .006, prop: "jfly", bn: "ball", n: 480 },
+  { e: at(0, -.01, .03), r: [.062, .072, .072], prop: "gloves", bn: "foreA", n: 360, tint: 1 },
+  { e: atB(0, -.01, .03), r: [.062, .072, .072], prop: "gloves", bn: "foreB", n: 360, tint: 1 },
+  { e: [0, 0, 0], r: [.04, .04, .04], prop: "tball", bn: "ball", n: 140, tint: 1 },
+  { e: [0, 0, 0], r: [.05, .05, .095], prop: "ffly", bn: "ball", n: 300, tint: 1 },
+  { disk: [0, 1.03, -.05], R: [.8, 1.5], plane: "xz", prop: "water", bn: "world", n: 1600, alpha: .3, tint: 2 },
 ];
 const HEART = new T.Vector3(.06, 1.38, .07);
 const CENTER_Y = 1.0;
 
+const JNT = joints(), smooth01 = x => x * x * (3 - 2 * x);
 function buildFigure(total) {
-  // share the particles by each part's volume (muscles a bit denser than the rest)
-  const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : 3.14 * ((p.r1 + p.r2) / 2) ** 2 * Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]));
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  // share the muscles' particles by volume (a spindle is about half a cylinder)
+  const vol = PARTS.map(p => p.e ? 4.19 * p.r[0] * p.r[1] * p.r[2] : .5 * 3.14 * p.r * p.r * (p.fw || 1) * (p.fd || 1) * len(p.sp[0], p.sp[1]));
   const wt = PARTS.map((p, i) => Math.pow(vol[i], .72) * (p.w || 1.25)), sum = wt.reduce((a, b) => a + b, 0);
-  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], prop = []; const anchors = REG.map(() => []);
+  let pos = [], dir = [], reg = [], tier = [], seed = [], breath = [], dens = [], bone = [], bone2 = [], wgt = [], prop = [], skin = []; const anchors = REG.map(() => []);
   // how crowded each part is (particles per volume, relative to the median): crowded parts get dimmer points so heat,
   // not part size, decides how bright a region looks
   const per = PARTS.map((p, i) => Math.round(total * wt[i] / sum) / vol[i]), med = [...per].sort((a, b) => a - b)[per.length >> 1];
-  const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3();
-  [...PARTS, ...PROPS].forEach((p, i) => {
-    const n = p.prop ? p.n : Math.round(total * wt[i] / sum), dn = p.prop ? .7 : Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9)));
-    if (p.reg < NEUTRAL) { const a = new T.Vector3(...(p.e || p.a.map((x, k) => (x + p.b[k]) / 2))).setY((p.e ? p.e[1] : (p.a[1] + p.b[1]) / 2) - CENTER_Y); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
+  const v = new T.Vector3(), d = new T.Vector3(), ax = new T.Vector3(), q = new T.Vector3(), w2 = new T.Vector3(), U = new T.Vector3(), W = new T.Vector3();
+  const all = [...PARTS.map((p, i) => ({ p, n: Math.round(total * wt[i] / sum), dn: Math.min(1.3, Math.max(.15, Math.pow(med / per[i], .9))) })),
+    ...SKIN.map(p => ({ p: { ...p, skin: true }, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
+  for (const { p, n, dn } of all) {
+    if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
+    // a spindle's frame: its axis, and two directions across it (u faces out of the body where it can)
+    let L = 0, strands = null;
+    if (p.sp) {
+      const [a, b] = p.sp; L = len(a, b); ax.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      U.set((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2 + .02); if (U.lengthSq() < 1e-6) U.set(0, 0, 1); U.addScaledVector(ax, -U.dot(ax)).normalize();
+      W.crossVectors(ax, U).normalize();
+      strands = [...Array(p.k || 11)].map(() => ({ ph: Math.random() * 6.2832, rr: .6 + .4 * Math.sqrt(Math.random()) }));
+    }
     for (let k = 0; k < n; k++) {
       const shell = Math.random() < .78, s = shell ? .84 + .16 * Math.random() : Math.cbrt(Math.random()) * .84;
       d.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); if (d.lengthSq() < 1e-4) d.set(0, 1, 0); d.normalize();
-      if (p.e) {
-        v.set(p.e[0] + d.x * p.r[0] * s, p.e[1] + d.y * p.r[1] * s, p.e[2] + d.z * p.r[2] * s);
+      let bn = p.bn;
+      if (p.torso) {   // the torso's skin, lofted through its outline
+        const T0 = p.torso, y = T0[0][0] + Math.random() * (T0[T0.length - 1][0] - T0[0][0]), th = Math.random() * 6.2832;
+        let m = 0; while (m < T0.length - 2 && y > T0[m + 1][0]) m++;
+        const f = (y - T0[m][0]) / (T0[m + 1][0] - T0[m][0]), L2 = (c) => T0[m][c] + (T0[m + 1][c] - T0[m][c]) * f;
+        v.set(Math.cos(th) * L2(1), y, L2(3) + Math.sin(th) * L2(2)); q.set(Math.cos(th) / L2(1), 0, Math.sin(th) / L2(2)).normalize();
+        bn = y > 1.02 ? "torso" : "root";
+      } else if (p.sp) {   // a muscle belly: most points on its fibres, the rest filling it
+        const [a, b] = p.sp, pk = p.pk || .5, prof = t => Math.pow(Math.sin(Math.PI * (t < pk ? .5 * t / pk : .5 + .5 * (t - pk) / (1 - pk))), .65);
+        let t; do t = Math.random(); while (Math.random() > prof(t) * .9 + .1);
+        let ph, rr;
+        if (Math.random() < .7) { const st = strands[(Math.random() * strands.length) | 0]; ph = st.ph + (Math.random() - .5) * .07; rr = st.rr; }
+        else { ph = Math.random() * 6.2832; rr = Math.random() < .7 ? .85 + .15 * Math.random() : Math.sqrt(Math.random()) * .85; }
+        const r = p.r * prof(t), cu = Math.cos(ph) * r * (p.fw || 1), cw = Math.sin(ph) * r * (p.fd || 1);
+        v.set(a[0] + ax.x * t * L, a[1] + ax.y * t * L, a[2] + ax.z * t * L).addScaledVector(U, cu * rr).addScaledVector(W, cw * rr);
+        q.copy(U).multiplyScalar(Math.cos(ph)).addScaledVector(W, Math.sin(ph)).normalize();
+      } else if (p.ring || p.disk) {   // a racket's frame (an oval in its y-z plane) or a flat oval: its strings, the water
+        const th = Math.random() * 6.2832, c = p.ring || p.disk, k2 = p.ring ? 1 + (Math.random() - .5) * .08 : Math.sqrt(Math.random());
+        const u = Math.cos(th) * p.R[0] * k2, w = Math.sin(th) * p.R[1] * k2;
+        if (p.plane === "xz") { v.set(c[0] + u, c[1] + (Math.random() - .5) * .01, c[2] + w); q.set(0, 1, 0); }
+        else { v.set(c[0] + (Math.random() - .5) * .012, c[1] + w, c[2] + u); q.set(0, Math.sin(th), Math.cos(th)); }
+      } else if (p.e) {
+        const ss = p.skin ? 1 : s;
+        v.set(p.e[0] + d.x * p.r[0] * ss, p.e[1] + d.y * p.r[1] * ss, p.e[2] + d.z * p.r[2] * ss);
         q.set(d.x / p.r[0], d.y / p.r[1], d.z / p.r[2]).normalize();
       } else {
         const t = Math.random(), r = p.r1 + (p.r2 - p.r1) * t;
         ax.set(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize();
         q.copy(d).addScaledVector(ax, -d.dot(ax)); if (q.lengthSq() < 1e-4) q.set(1, 0, 0); q.normalize();
         w2.set(p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t, p.a[2] + (p.b[2] - p.a[2]) * t);
-        v.copy(w2).addScaledVector(q, r * s);
+        v.copy(w2).addScaledVector(q, r * (p.skin ? 1 : s));
       }
-      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop ? NEUTRAL : p.reg); bone.push(BONE[p.bn]); prop.push(p.prop || 0);
-      tier.push(p.prop ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.br || 0); dens.push(dn);
+      // a second bone near a joint (elbow, knee, hip, shoulder, neck, waist): the particle follows both, so a bent
+      // limb stays one continuous shape instead of two pieces with a gap
+      const b1 = BONE[bn]; let b2 = b1, w = 0;
+      if (!p.prop) for (const j of JNT) {
+        const other = j.i === b1 ? j.p : j.p === b1 ? j.i : -1; if (other < 0) continue;
+        const dd = Math.hypot(v.x - j.at[0], v.y - j.at[1], v.z - j.at[2]); if (dd >= JOINT_R) continue;
+        const ww = .5 * (1 - smooth01(dd / JOINT_R)); if (ww > w) { w = ww; b2 = other; }
+      }
+      pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : 0);
+      tier.push(p.prop || p.skin ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
     }
-  });
+  }
   // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
   // cut whole body parts (the legs come last) instead of thinning the whole figure evenly
   const pn = pos.length / 3, ord = [...Array(pn).keys()];
   for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
   const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, prop] = [reg, tier, seed, breath, dens, bone, prop].map(a => mix(a, 1));
+  [pos, dir] = [mix(pos, 3), mix(dir, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin].map(a => mix(a, 1));
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -84,29 +183,37 @@ function buildFigure(total) {
   g.setAttribute("aBreath", new T.Float32BufferAttribute(breath, 1));
   g.setAttribute("aDens", new T.Float32BufferAttribute(dens, 1));
   g.setAttribute("aBone", new T.Float32BufferAttribute(bone, 1));
+  g.setAttribute("aBone2", new T.Float32BufferAttribute(bone2, 1));
+  g.setAttribute("aW", new T.Float32BufferAttribute(wgt, 1));
   g.setAttribute("aProp", new T.Float32BufferAttribute(prop, 1));
+  g.setAttribute("aSkin", new T.Float32BufferAttribute(skin, 1));
   return { geo: g, anchors, count: pos.length / 3 };
 }
 
 const FIG_VS = `
+#define NPROP ${PROP_NAMES.length}
+#define NBONE ${BONES.length}
 uniform float uTime, uBeat, uBeatStr, uPx, uSize, uSel, uSelAmt, uBreathAmt, uGlow, uFade;
-uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uProp, uPropAmt;
-uniform mat4 uBone[13];
+uniform float uHeat[9], uAct[9], uDev[9], uFlash[9], uPropV[NPROP];
+uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
-attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aProp;
+attribute vec3 aDir; attribute float aReg, aTier, aSeed, aBreath, aDens, aBone, aBone2, aW, aProp, aSkin;
 varying vec3 vCol; varying float vA;
 void main() {
   int r = int(aReg + .5);
   float heat = uHeat[r], act = uAct[r], dev = uDev[r];
   // development: half the points always show; the rest appear as the muscle develops
   float show = step(aTier, .5 + .5 * dev);
-  // props (bat, club, bar) show only during their move
-  if (aProp > .5) show = abs(aProp - uProp) < .5 ? step(.02, uPropAmt) : 0.;
-  // the skeleton: each particle rides its bone (the idle moves)
-  mat4 B = uBone[int(aBone + .5)];
-  vec3 p = (B * vec4(position, 1.)).xyz, nd = normalize(mat3(B) * aDir);
+  // props (bat, club, ball…) show only during their move
+  float pv = aProp > .5 ? uPropV[int(aProp + .5)] : 1.;
+  if (aProp > .5) show = step(.02, pv);
+  // the skeleton: each particle rides its bone, or two near a joint (the idle moves)
+  mat4 B = uBone[int(aBone + .5)], B2 = uBone[int(aBone2 + .5)];
+  vec4 p4 = mix(B * vec4(position, 1.), B2 * vec4(position, 1.), aW);
+  vec3 p = p4.xyz, nd = normalize(mix(mat3(B) * aDir, mat3(B2) * aDir, aW));
   float br = sin(uTime * 1.05) * .5 + .5;
-  p += nd * aBreath * br * .018 * uBreathAmt;                       // breathing: the torso swells and settles
+  float isProp = step(.5, aProp);
+  p += nd * aBreath * br * .018 * uBreathAmt * (1. - isProp);                       // breathing: the torso swells and settles
   p += nd * .006 * sin(uTime * (1. + aSeed) + aSeed * 40.);          // a faint living shimmer
   float d = distance(p, uHeart);
   float wx = (d - uBeat * .9) * 7.; float wave = exp(-wx * wx) * uBeatStr * (1. - uBeat);   // the pulse travels out from the heart
@@ -126,8 +233,18 @@ void main() {
   col = mix(col, uHot, fl * .55); vA += fl * .55 * show;
   float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2 + fl * 1.6;
   // the glow pass: the same points, larger and faint, added together into a soft luminous haze (crowded parts fainter)
+  // rim light: points where the surface turns away from you glow, which outlines the body and each muscle
+  vec3 nv = normalize(mat3(modelViewMatrix) * nd);
+  float rim = smoothstep(.45, .95, 1. - abs(dot(nv, normalize(-mv.xyz))));
+  vA *= .85 + .45 * rim;
+  // the skin: a faint shell, bright only at its edges (the outline)
+  if (aSkin > .5) {
+    float edge = smoothstep(.6, .97, 1. - abs(dot(nv, normalize(-mv.xyz))));
+    vCol = mix(uCalm, vec3(1.), .3 + .3 * edge); vA = (.025 + 1.15 * edge) * (.85 + .15 * tw); sz = .8 + .9 * edge;
+  }
+  // props: their own colour (white, ember or calm), steady and solid
+  if (aProp > .5) { vCol = aBreath > 1.5 ? uCalm : aBreath > .5 ? uEmber : mix(uCalm, uHot, .75); vA = show * (.85 + spark * .3) * tw * pv * aDens; sz = 1.5 + spark; }
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
-  if (aProp > .5) vA *= uPropAmt;
   vA *= uFade;
   gl_PointSize = show * uPx * uSize * sz / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -242,7 +359,7 @@ export function init(canvas, opts = {}) {
   // max blending (each pixel keeps its brightest particle) so dense, hot regions keep their colour instead of adding up to white
   figMat = new T.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, transparent: true, depthWrite: false, blending: 5 /* Custom */, blendEquation: 104 /* Max */,
     uniforms: { uTime: { value: 0 }, uBeat: { value: 0 }, uBeatStr: { value: .3 }, uPx: { value: Q.px }, uSize: { value: 15 }, uSel: { value: -1 }, uSelAmt: { value: 0 },
-      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uProp: { value: 0 }, uPropAmt: { value: 0 }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
+      uBreathAmt: { value: 1 }, uGlow: { value: 0 }, uFade: { value: 1 }, uHeat: { value: arr(0) }, uAct: { value: arr(.3) }, uDev: { value: arr(.5) }, uFlash: { value: arr(0) }, uPropV: { value: new Array(PROP_NAMES.length).fill(0) }, uBone: { value: BONES.map(() => new T.Matrix4()) }, uHeart: { value: HEART.clone().setY(HEART.y - CENTER_Y) },
       uCalm: { value: new T.Color() }, uEmber: { value: new T.Color() }, uHot: { value: new T.Color() }, uDormant: { value: new T.Color() } } });
   fig = new T.Points(f.geo, figMat); fig.frustumCulled = false; fig.renderOrder = 2; group.add(fig);
   // the haze: same particles and uniforms, additive
@@ -289,6 +406,7 @@ export function select(m) { sel = REG.indexOf(m); }
 export function show() { visible = true; R.domElement.style.display = ""; size(); start(); }
 export function hide() { visible = false; R.domElement.style.display = "none"; stop(); }
 export function reset() { view.rot = .35; view.vrot = 0; view.tilt = .06; view.distTo = 5; sel = -1; }
+export function setRot(r) { view.rot = r; view.vrot = 0; view.idleAt = performance.now(); }
 export function quality(l) { if (l !== undefined) { Q.level = l; applyQ(); } return Q.level; }
 export function drawnRegions() { const a = fig.geometry.getAttribute("aReg").array, n = fig.geometry.drawRange.count, c = Array(9).fill(0); for (let i = 0; i < Math.min(n, a.length); i++) c[a[i]]++; return c; }
 export function diving() { return mode !== "core"; }
@@ -415,13 +533,14 @@ const HEART0 = HEART.clone().setY(HEART.y - CENTER_Y);
 let movesOn = true;
 export function setMoves(on) { movesOn = !!on; }
 export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = 1; act.hold = at > 0; } start(); }
+export function movesPlayed() { return act.count || 0; }
 export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
 function moveFrame(now, dt) {
   const busy = !movesOn || !!focus || lensOn || sel >= 0 || view.hold || P.size > 0 || cineT >= 0;
   if (busy) act.next = Math.max(act.next, now + 6000);
   if (!act.m && !busy && now > act.next && now - view.idleAt > 5000) {
     if (!act.order.length) act.order = MOVES.map((_, i) => i).sort(() => Math.random() - .5);
-    act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false;
+    act.m = MOVES[act.order.pop()]; act.t = 0; act.hold = false; act.count = (act.count || 0) + 1;
   }
   if (!act.m && act.atRest) return;
   act.amt += ((act.m && !busy ? 1 : 0) - act.amt) * Math.min(1, dt * (busy ? 7 : 3));
@@ -431,7 +550,9 @@ function moveFrame(now, dt) {
   }
   const pose = act.m ? poseAt(act.m, act.t, act.amt) : {}, M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
-  u.uProp.value = act.m ? act.m.prop : 0; u.uPropAmt.value = act.m ? propAt(act.m, act.t) * act.amt : 0;
+  { const pv = act.m ? visAt(act.m, act.t) : null; for (let i = 0; i < u.uPropV.value.length; i++) u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; }
+  // some moves need room (a swimmer lies flat, a javelin flies): the camera eases back for them
+  if (act.m && act.m.dist && !view.hold && P.size < 2) { view.distTo = 5 + (act.m.dist - 5) * act.amt; act.zoomed = true; } else if (act.zoomed && !act.m) { view.distTo = 5; act.zoomed = false; }
   // the muscles' anchor points ride along, so tags, taps and the energy that flies to a muscle land where it is now
   restAnchors.forEach((a, i) => a.forEach((v, k) => anchors[i][k].set(...boneApply(M[v.bone], [v.x, v.y, v.z]))));
   u.uHeart.value.set(...boneApply(M[BONE.torso], [HEART0.x, HEART0.y, HEART0.z]));

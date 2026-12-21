@@ -48,10 +48,18 @@ More → Look → Living Core off, Train shows the flat screen with the same num
 
 ### Idle moves
 
-Left alone for a few seconds, the figure plays: a baseball swing, a golf swing, arm and leg stretches, pull-ups on a bar
-of light, squats. It has a light skeleton (`core/moves.js`, pure math, tested in `tests/moves.test.mjs`); each particle
-rides a bone in the shader. Touching the Core, the lens, logging or the weekly replay stop it at once. Off in
-More → Settings → Idle moves.
+Left alone for a few seconds, the figure plays: a baseball swing, a golf swing, stretches, pull-ups, squats, and sport
+routines: a track sprint, freestyle swimming, a javelin throw, boxing, soccer keepy-uppies and a shot, a football throw,
+tennis strokes. It has a light skeleton (`core/moves.js`, pure math, tested in `tests/moves.test.mjs`): poses are
+interpolated with monotone cubic curves, hands, head and shins follow through slightly late, and balls fly real
+parabolas. Each particle rides one or two bones in the shader (blended at the joints). Touching the Core, the lens,
+logging or the weekly replay stop it at once. Off in More → Settings → Idle moves.
+
+The figure's muscles follow the anatomy (three-headed deltoids, fanned pecs and lats, a six-pack, obliques, serratus,
+the quads, hamstrings and calves), drawn as points strung along fibre lines. A faint skin shell, lit at its edges,
+outlines the body from any angle.
+
+The bare Core ("Just the Core") is the home screen. Coming back after 5 minutes away returns to it.
 
 ## Tests
 - `node --test tests/*.test.mjs`: camera rep counting (core/reps.js) and the Living Core model (recovery, development, heat, heartbeat, palette, rings, sky layout, constellations, weekly replay). No dependencies.

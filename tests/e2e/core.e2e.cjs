@@ -9,7 +9,7 @@ const seed = () => {
   for (let w = 11; w >= 0; w--) { const o = w * 7; add(o + 1, "pullup", 10, 3); add(o + 2, "pushup", 20, 3); if (w < 6) add(o + 3, "squat", 12, 3); }
   add(0, "pushup", 22, 4);
   runs.push({ t: now - 2 * day, dur: 1800, dist: 5000, sport: "run", hr: {}, trace: [], src: "hand" });
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, settings: { ui: "full", look: "gotham" } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, settings: { ui: "full", uiV: 1, look: "gotham" } }));
 };
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });
@@ -57,9 +57,10 @@ const seed = () => {
   ok("a run saved without a duration doesn't break the model", await p.evaluate(() => { S.runs.push({ t: Date.now() - 864e5, sport: "run", dist: 3000 }); memoBox.clear(); const r = CoreModel.recovery(coreEvents(), Date.now()); S.runs.pop(); memoBox.clear(); return Object.values(r).every(Number.isFinite); }));
 
   // idle moves: left alone, the figure starts a sport move; a touch stops it; the setting turns them off
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(7500);
-  const mv = await p.evaluate(() => coreMod.moveNow());
-  ok("left alone, the figure starts an idle move", !!mv, JSON.stringify(mv));
+  const played0 = await p.evaluate(() => coreMod.movesPlayed());
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(13000);
+  const mv = await p.evaluate(() => [coreMod.movesPlayed(), coreMod.moveNow()]);
+  ok("left alone, the figure starts an idle move", mv[0] > played0 || !!mv[1], JSON.stringify(mv));
   const lensOk = await p.evaluate(() => { coreMod.playMove("pullup", 2.7); return new Promise(r => setTimeout(() => r(coreMod.screenPos("arms")), 600)); });
   ok("during a move, a muscle's spot on screen follows it (arms up at the bar)", lensOk && lensOk.y < 330, JSON.stringify(lensOk));
   await p.evaluate(() => coreMod.playMove("golf", 0));

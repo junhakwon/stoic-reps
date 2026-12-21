@@ -43,6 +43,14 @@ const shown = (p, sel) => p.evaluate(s => { const e = document.querySelector(s);
   ok("More → Look → Everything keeps the full screen", await p.evaluate(() => !document.documentElement.classList.contains("bare")));
   await p.evaluate(() => { tab = "more"; render(); });
   ok("the setting is in More", await p.evaluate(() => !!document.querySelector('[data-ui-set="bare"]')));
+  // the Core alone is home: an old "Everything" setting switches once, and tapping Train again comes back to it
+  await p.evaluate(() => localStorage.setItem("stoicreps.v1", JSON.stringify({ sets: [], runs: [], settings: { ui: "full", look: "void", lookV: 1 } })));
+  await p.reload(); await p.waitForTimeout(800);
+  ok("home is just the Core (an old Everything setting moves over once)", await p.evaluate(() => document.documentElement.classList.contains("bare") && S.settings.ui === "bare" && S.settings.uiV === 1));
+  await p.evaluate(() => document.querySelector(".bare-more").click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-tab="home"]').click()); await p.waitForTimeout(300);
+  ok("tapping Train again goes back to just the Core", await p.evaluate(() => document.documentElement.classList.contains("bare")));
+
   ok("no page errors", !errs.length, errs.join(" / "));
   await b.close(); console.log(fails ? `${fails} FAILED` : "ALL PASSED"); process.exit(fails ? 1 : 0);
 })();

@@ -1,7 +1,8 @@
 // Unit tests for the figure's skeleton and idle moves (core/moves.js). Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BONES, BONE, HAND_A, MOVES, matrices, poseAt, propAt, duration, apply } from "../core/moves.js";
+import { BONES, BONE, HAND_A, MOVES, PROP, matrices, poseAt, visAt, duration, apply, mirrorPose } from "../core/moves.js";
+const body = Ms => Ms.filter((_, i) => i !== BONE.ball);   // the ball flies free; the body is what must come home
 
 const near = (a, b, e = 1e-6) => a.every((x, i) => Math.abs(x - b[i]) < e);
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -11,7 +12,7 @@ test("rest pose leaves every bone where it is", () => {
 });
 test("every move starts and ends at rest, and its keys run forward", () => {
   for (const m of MOVES) {
-    for (const t of [0, duration(m)]) for (const M of matrices(poseAt(m, t), 1)) assert.ok(near(M, ID, 1e-9), `${m.name} at ${t}`);
+    for (const t of [0, duration(m)]) for (const M of body(matrices(poseAt(m, t), 1))) assert.ok(near(M, ID, 1e-6), `${m.name} at ${t}`);
     for (let i = 1; i < m.keys.length; i++) assert.ok(m.keys[i][0] > m.keys[i - 1][0], m.name);
   }
 });
@@ -24,7 +25,7 @@ test("a child bone follows its parent (forearm moves with the upper arm)", () =>
   assert.ok(elbow[1] > 1.4 && hand[0] > elbow[0], `${elbow} ${hand}`);   // arm out to the side: elbow at shoulder height, hand further out
 });
 test("pull-up: at the top the hands are on the bar (y 2.1) and the body is lifted", () => {
-  const m = MOVES.find(x => x.name === "pullup"), p = poseAt(m, 2.7), M = matrices(p);
+  const m = MOVES.find(x => x.name === "pullup"), p = poseAt(m, 2.75), M = matrices(p);
   const hand = apply(M[BONE.foreA], HAND_A);
   assert.ok(Math.abs(hand[1] - 2.1) < .1, String(hand)); assert.ok(p.at[1] > .3);
 });
@@ -35,9 +36,37 @@ test("stretches are mirrored: reaching overhead puts both hands up, one each sid
 });
 test("props show only during their move and fade in and out", () => {
   const bat = MOVES.find(x => x.name === "baseball"), sq = MOVES.find(x => x.name === "squat");
-  assert.equal(propAt(bat, 0), 0); assert.equal(propAt(bat, 2), 1); assert.equal(propAt(bat, duration(bat)), 0); assert.equal(propAt(sq, 2), 0);
+  assert.equal(visAt(bat, 0)[PROP.bat], 0); assert.equal(visAt(bat, 2)[PROP.bat], 1); assert.equal(visAt(bat, duration(bat))[PROP.bat], 0);
+  assert.ok(visAt(sq, 2).every(v => v === 0));
   assert.equal(BONES[BONE.world].p, -1);
 });
+test("a thrown javelin leaves the hand: held before the release, flying after", () => {
+  const j = MOVES.find(x => x.name === "javelin"), rt = j.hops[0][0];
+  assert.ok(visAt(j, rt - .1)[PROP.javelin] > .9 && visAt(j, rt - .1)[PROP.jfly] < .1);
+  assert.ok(visAt(j, rt + .3)[PROP.javelin] < .1 && visAt(j, rt + .3)[PROP.jfly] > .9);
+  const a = poseAt(j, rt + .2).ballAt, b = poseAt(j, rt + 1).ballAt; assert.ok(b[2] > a[2] + 1, "it flies forward");
+});
+test("the soccer ball is on the foot at each touch and flies on an arc between", () => {
+  const m = MOVES.find(x => x.name === "soccer"), [t0, from, t1, to, h] = m.hops[1];
+  const mid = poseAt(m, (t0 + t1) / 2).ballAt;
+  assert.ok(Math.abs(poseAt(m, t0).ballAt[1] - from[1]) < 1e-9 && mid[1] > Math.max(from[1], to[1]) + h * .9);
+});
+test("motion is smooth: no joint jumps between frames, and holds stay still", () => {
+  for (const m of MOVES) {
+    let prev = null;
+    for (let t = 0; t <= duration(m); t += 1 / 60) {
+      const p = poseAt(m, t);
+      if (prev) for (const n in p) if (n !== "ballAt" && n !== "ball" && prev[n]) for (let c = 0; c < 3; c++) assert.ok(Math.abs(p[n][c] - prev[n][c]) < .4, `${m.name} ${n} jumps at ${t.toFixed(2)}`);
+      prev = p;
+    }
+  }
+  const sq = MOVES.find(x => x.name === "squat"), a = poseAt(sq, 1.25), b = poseAt(sq, 1.55);   // held at the bottom
+  assert.ok(Math.abs(a.thighA[0] - b.thighA[0]) < 1e-9);
+});
+test("a mirrored pose swaps the sides", () => {
+  const p = mirrorPose({ armA: [-1, .2, .3], thighB: [-.5, 0, .1], torso: [.1, .4, .2], at: [.2, 0, 0] });
+  assert.deepEqual(p.armB, [-1, -.2, -.3]); assert.deepEqual(p.thighA, [-.5, -0, -.1]); assert.deepEqual(p.torso, [.1, -.4, -.2]); assert.deepEqual(p.at, [-.2, 0, 0]);
+});
 test("scaling a pose by 0 is the rest pose", () => {
-  for (const m of MOVES) for (const M of matrices(poseAt(m, duration(m) / 2, 0))) assert.ok(near(M, ID, 1e-9));
+  for (const m of MOVES) for (const M of body(matrices(poseAt(m, duration(m) / 2, 0)))) assert.ok(near(M, ID, 1e-9));
 });

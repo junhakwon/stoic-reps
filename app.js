@@ -72,6 +72,7 @@ function fillIn(s) {
   s.settings = Object.assign({}, d, s.settings);
   for (const k of ["ranges", "gtg", "gtgKg", "rest", "baseline"]) s.settings[k] = Object.assign({}, d[k], s.settings[k]);
   if (!s.settings.lookV) { s.settings.look = "void"; s.settings.lookV = 1; }   // the radical redesign: everyone starts on Void once
+  if (!s.settings.uiV) { s.settings.ui = "bare"; s.settings.uiV = 1; }        // the Core alone is the home screen (once; "Everything" stays a choice)
   if (!Array.isArray(s.runs)) s.runs = [];
   if (!Array.isArray(s.wods)) s.wods = [];
   return s;
@@ -584,6 +585,16 @@ function ambBeat(hb) {
 // iPhone needs a tap before sound can play: the first touch after opening starts the soundscape if it's on
 document.addEventListener("pointerdown", () => { if (S.settings.ambient && !amb && tab === "home") { unlockBeep(); setTimeout(ambientSync, 60); } }, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => ambientSync());
+// home: coming back to the app after a while (it stays open in the background on a phone) lands on the Core again,
+// unless something is under way (a set, a rest, a WOD, a paced set, Orders, a form)
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt < 5 * 60e3) return;
+  const busy = cur || rest || (pace && !pace.done) || (typeof ordActive === "function" && ordActive()) || replay || !$("#modal").hidden || wodDay().wodRun;
+  if (busy || (tab === "home" && !bareOpen && !logDay)) return;
+  tab = "home"; bareOpen = false; logDay = null; render(); window.scrollTo(0, 0);
+});
 // a few synthesized sounds (Web Audio), only with sound on (More → Look → Sound)
 let chargeOsc = null;
 function sfx(kind) {
@@ -2564,7 +2575,7 @@ function moreView() {
       <div class="inrow"><label>Train screen (with the Living Core)</label><div class="seg mini"><button data-ui-set="bare" class="${st.ui !== "full" ? "on" : ""}">Just the Core</button><button data-ui-set="full" class="${st.ui === "full" ? "on" : ""}">Everything</button></div></div>
       <div class="inrow"><label>Sound (charging a set, dial ticks, finishing a workout)</label><div class="seg mini"><button data-sound-set="1" class="${st.sound ? "on" : ""}">On</button><button data-sound-set="0" class="${!st.sound ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Ambient sound on the Core (a drone, your heartbeat, notes that brighten as you recover)</label><div class="seg mini"><button data-ambient-set="1" class="${st.ambient ? "on" : ""}">On</button><button data-ambient-set="0" class="${!st.ambient ? "on" : ""}">Off</button></div></div>
-      <div class="inrow"><label>Idle moves (left alone, the figure swings a bat, a golf club, stretches, does pull-ups and squats)</label><div class="seg mini"><button data-moves-set="1" class="${st.moves !== false ? "on" : ""}">On</button><button data-moves-set="0" class="${st.moves === false ? "on" : ""}">Off</button></div></div>
+      <div class="inrow"><label>Idle moves (left alone, the figure plays a sport: baseball, golf, track, swimming, javelin, boxing, soccer, football, tennis; or stretches)</label><div class="seg mini"><button data-moves-set="1" class="${st.moves !== false ? "on" : ""}">On</button><button data-moves-set="0" class="${st.moves === false ? "on" : ""}">Off</button></div></div>
       <div class="inrow"><label>Living Core (3D Train screen)</label><div class="seg mini"><button data-core-set="1" class="${st.core !== false ? "on" : ""}">On</button><button data-core-set="0" class="${st.core === false ? "on" : ""}">Off</button></div></div>
       ${!webglOK ? `<p class="muted fnote">This phone's browser can't draw 3D here, so Train shows the flat screen.</p>` : reduceMotion() ? `<p class="muted fnote">Reduce Motion is on in your phone's settings, so Train shows the calm flat screen with the same numbers.</p>` : ""}
       ${st.look === "classic" ? `<div class="inrow"><label>Classic</label><div class="seg mini">
@@ -2616,6 +2627,7 @@ document.addEventListener("click", e => {
   if (d.pace) { paceOpen(d.pace); return; }
   if (d.muscle) { historyList(d.muscle); return; }
   if (d.ptab) { const was = seqIndex(); S.settings.progTab = d.ptab; save(); slideIn(seqIndex() >= was ? 1 : -1); render(); return; }
+  if (d.tab === "home" && tab === "home" && bareOpen && !logDay) { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }   // Train again: back to just the Core
   if (d.tab) { const was = seqIndex(); tab = d.tab; slideIn(seqIndex() >= was ? 1 : -1); render(); window.scrollTo(0, 0); return; }
   if (d.fav !== undefined) { toggleFav(d.fav); if (tab === "more") render(); return; }
   if (d.ex) { openSheet(d.ex); return; }

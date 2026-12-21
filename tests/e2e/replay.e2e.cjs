@@ -7,7 +7,7 @@ const seed = () => {   // two weeks: this week heavier than the last, calves lef
   for (const d of [0, 2, 4]) for (let i = 0; i < 4; i++) sets.push({ t: now - d * day - 3e6 + i * 6e4, ex: d === 2 ? "squat" : "pullup", reps: 12, kg: 0, v: 0, gtg: false });
   for (const d of [8, 10, 11]) for (let i = 0; i < (d === 11 ? 1 : 3); i++) sets.push({ t: now - d * day - 3e6 + i * 6e4, ex: d === 11 ? "squat" : "pullup", reps: 12, kg: 0, v: 0, gtg: false });
   runs.push({ t: now - 9 * day, dur: 1800, dist: 5000, sport: "run", hr: {}, trace: [], src: "hand" });
-  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, wods: [], settings: { ui: "full", look: "gotham" } }));
+  localStorage.setItem("stoicreps.v1", JSON.stringify({ sets, runs, wods: [], settings: { ui: "full", uiV: 1, look: "gotham" } }));
 };
 (async () => {
   const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });

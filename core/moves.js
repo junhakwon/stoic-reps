@@ -1,5 +1,5 @@
-// Moves: a light skeleton for the Living Core's particle figure and the sport moves it does when left alone
-// (a baseball swing, a golf swing, stretches, pull-ups, squats). Pure math, no three.js: core.js turns the matrices
+// Moves: a light skeleton for the Living Core's particle figure and the sport routines it plays when left alone
+// (baseball, golf, track, swimming, javelin, boxing, soccer, football, tennis, stretches, pull-ups, squats). Pure math, no three.js: core.js turns the matrices
 // into a shader uniform, and tests/moves.test.mjs checks the poses.
 //
 // Angles are radians in each bone's own frame, Euler order XYZ (z first). The figure faces +z; side A is +x.
@@ -8,6 +8,9 @@
 //   shins:          rx > 0 bends the knee (the foot goes back)
 //   torso:          rx > 0 leans forward, ry > 0 turns toward side A, rz > 0 bends toward side B
 //   root:           the whole body; it also takes an offset ("at") to lift, lower or shift it
+//   ball:           a free object (soccer ball, thrown javelin, football, tennis ball): "ballAt" places it, its
+//                   rotation spins it; or a move's hops fly it on real arcs
+// Channels named "~prop" in a key set how much a prop shows (carried forward until the next key that sets it).
 
 export const BONES = [
   { n: "root", p: -1, at: [0, .93, 0] },
@@ -22,10 +25,17 @@ export const BONES = [
   { n: "shinA", p: 7, at: [.12, .485, 0] },
   { n: "shinB", p: 8, at: [-.12, .485, 0] },
   { n: "prop", p: 5, at: [.386, .84, .05] },   // whatever hand A holds (bat, club); its rotation is the wrist
-  { n: "world", p: -1, at: [0, 0, 0] },       // fixed in space (the pull-up bar)
+  { n: "world", p: -1, at: [0, 0, 0] },       // fixed in space (the pull-up bar, the water)
+  { n: "ball", p: -1, at: [0, 0, 0] },        // free: whatever flies (it is modelled around the origin)
 ];
 export const BONE = Object.fromEntries(BONES.map((b, i) => [b.n, i]));
-export const HAND_A = [.386, .84, .05];
+export const HAND_A = [.386, .84, .05], HAND_B = [-.386, .84, .05], FOOT_A = [.13, .04, .08];
+// the props (core.js builds their particles); index = id in the shader
+export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water"];
+export const PROP = Object.fromEntries(PROPS.map((n, i) => [n, i]));
+// skin blending: each joint softens over this radius, so a bent elbow or knee stays one continuous shape
+export const JOINT_R = .085;
+export function joints() { return BONES.map((b, i) => ({ i, p: b.p, at: b.at })).filter(j => j.p >= 0 && !["prop"].includes(BONES[j.i].n)); }
 
 // ---------- 4x4 matrices, column-major like WebGL ----------
 const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
@@ -44,7 +54,8 @@ export function matrices(pose, shiftY = 0) {
   BONES.forEach((b, i) => {
     const r = pose[b.n] || [0, 0, 0], p = [b.at[0], b.at[1] - shiftY, b.at[2]];
     let m = mul(trans(p[0], p[1], p[2]), mul(rotXYZ(r[0], r[1], r[2]), trans(-p[0], -p[1], -p[2])));
-    if (b.n === "root" && pose.at) m = mul(trans(pose.at[0], pose.at[1], pose.at[2]), m);
+    const off = b.n === "root" ? pose.at : pose[b.n + "At"];
+    if (off) m = mul(trans(off[0], off[1], off[2]), m);
     out.push(b.p < 0 ? m : mul(out[b.p], m));
   });
   return out;
@@ -100,32 +111,257 @@ const SQ = {
   down: P(sym({ thigh: [-1.4, 0, .12], shin: [1.5, 0, 0], arm: [-1.45, 0, -.05] }), { at: [0, -.33, -.36], torso: [.55, 0, 0], head: [-.4, 0, 0] }),
 };
 
-// a move: keyframes [time (s), pose]; it starts and ends at rest. prop: 0 none, 1 bat, 2 club, 3 bar. face: the best
-// angle to watch it from (the figure turns there while it plays)
+// a whole pose mirrored: side A <-> side B (a run's left stride from its right)
+export function mirrorPose(o) {
+  const r = {};
+  for (const k in o) {
+    const v = o[k];
+    if (k[0] === "~") r[k] = v;
+    else if (k === "at" || k.endsWith("At")) r[k] = [-v[0], v[1], v[2]];
+    else if (/A$/.test(k) && k !== "ballAt") r[k.slice(0, -1) + "B"] = mirror(v);
+    else if (/B$/.test(k)) r[k.slice(0, -1) + "A"] = mirror(v);
+    else r[k] = mirror(v);
+  }
+  return r;
+}
 const R0 = {};
+// where a point of a bone is in a pose (to put a ball on a foot or a racket)
+const where = (pose, bone, v) => apply(matrices(pose)[BONE[bone]], v);
+const add = (a, b) => a.map((x, i) => x + b[i]);
+
+// ---------- track: a sprint start, then strides ----------
+const RUN_A = P({ thighA: [-1.15, 0, 0], shinA: [1.55, 0, 0], thighB: [.5, 0, 0], shinB: B([.75, 0, 0]),
+  armA: [.75, 0, .08], foreA: [-1.25, 0, 0], armB: B([-.95, 0, -.05]), foreB: B([-1.55, 0, 0]),
+  torso: [.2, -.12, 0], head: [-.12, .1, 0], at: [0, .04, 0] });
+const RUN_B = mirrorPose(RUN_A);
+const lean = (pose, k) => P(pose, { torso: [pose.torso[0] + k, pose.torso[1], 0], head: [pose.head[0] - k * .7, pose.head[1], 0] });
+const TRACK = {
+  set: P({ at: [0, -.42, -.05], torso: [1.25, 0, 0], head: [-.55, 0, 0], thighA: [-1.75, 0, .05], shinA: [2.05, 0, 0], thighB: B([-.85, 0, .05]), shinB: B([2.0, 0, 0]) },
+    sym({ arm: [-1.3, 0, .1] })),
+  up: P({ at: [0, -.32, -.08], torso: [1.05, 0, 0], head: [-.5, 0, 0], thighA: [-1.45, 0, .05], shinA: [1.6, 0, 0], thighB: B([-.55, 0, .05]), shinB: B([1.45, 0, 0]) },
+    sym({ arm: [-1.15, 0, .1] })),
+};
+function trackKeys() {
+  const k = [[0, R0], [1.1, TRACK.set], [2.1, TRACK.set], [2.6, TRACK.up], [3.1, TRACK.up]];
+  let t = 3.3, gap = .3;
+  for (let i = 0; i < 16; i++) { const drive = Math.max(0, .5 - i * .06); k.push([t, lean(i % 2 ? RUN_B : RUN_A, drive)]); gap = i < 6 ? Math.max(.17, gap - .025) : i > 11 ? gap + .04 : gap; t += gap; }
+  k.push([t + .25, P(sym({ thigh: [-.2, 0, 0], shin: [.35, 0, 0], arm: [-.2, 0, .1], fore: [-.8, 0, 0] }), { torso: [.15, 0, 0], at: [0, -.03, 0] })], [t + 1.3, R0]);
+  return k;
+}
+
+// ---------- swimming: a dive into freestyle ----------
+function swimKeys() {
+  const k = [], PR = Math.PI / 2, C = 1.35;   // C: one arm's full stroke
+  const prone = (o) => P({ root: [PR, 0, 0], at: [0, .1, -.1], head: [-.35, 0, 0] }, o);
+  k.push([0, R0], [.8, P(sym({ arm: [-2.95, 0, -.08], thigh: [-.25, 0, 0], shin: [.4, 0, 0] }), { torso: [.35, 0, 0], at: [0, -.12, 0] })]);
+  k.push([1.6, prone(P(sym({ arm: [-3.05, 0, -.05] }), { "~water": 1 }))]);
+  const start = 2.1, n = 4;
+  for (let q = 0; q <= n * 4; q++) {   // quarter strokes
+    const t = start + q * C / 4, thA = -Math.PI + q * PR, thB = -Math.PI + Math.max(0, q - 2) * PR;
+    const elbow = th => { const c = ((th % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return c > Math.PI * 1.1 && c < Math.PI * 1.9 ? -.75 : c > .2 && c < Math.PI - .2 ? -1.25 : -.15; };
+    const roll = Math.sin(q * PR) * .5, kick = q % 2 ? .28 : -.28, breathe = q % 8 === 5 ? .95 : q % 8 === 6 ? .6 : 0;
+    k.push([t, prone({ armA: [thA, 0, .05], armB: B([thB, 0, .05]), foreA: [elbow(thA), 0, 0], foreB: B([elbow(thB), 0, 0]),
+      torso: [0, roll, 0], head: [-.35, breathe, 0], thighA: [kick, 0, 0], thighB: B([-kick, 0, 0]), shinA: [.25 + Math.max(0, kick), 0, 0], shinB: B([.25 + Math.max(0, -kick), 0, 0]) })]);
+  }
+  const end = start + n * C + .5, aEnd = -Math.PI + n * 4 * PR, bEnd = -Math.PI + (n * 4 - 2) * PR, turn = v => 2 * Math.PI * Math.round(v / (2 * Math.PI));
+  k.push([end, prone({ armA: [aEnd, 0, -.05], armB: B([bEnd, 0, -.05]), head: [-.35, 0, 0] })]);
+  // stand back up: each arm finishes on the nearest whole turn, so nothing spins round an extra time
+  k.push([end + 1.1, P(sym({ thigh: [-.1, 0, 0], shin: [.2, 0, 0] }), { armA: [turn(aEnd), 0, .1], armB: B([turn(bEnd), 0, .1]), at: [0, .02, 0], "~water": 0 })]);
+  k.push([end + 1.9, { armA: [turn(aEnd), 0, 0], armB: B([turn(bEnd), 0, 0]) }]);
+  return k;
+}
+
+// ---------- javelin: run-up, withdrawal, crossover, throw ----------
+const CARRY = { armA: [-.15, 0, 1.55], foreA: [0, 0, 1.45], prop: [-.1, 0, 0] };
+const JAV = {
+  runA: P(RUN_A, CARRY, { "~javelin": 1 }), runB: P(RUN_B, CARRY),
+  draw: P({ torso: [-.05, 1.15, 0], head: [0, -1.0, 0], armA: [.35, 0, 1.45], foreA: [0, 0, .15], prop: [-.25, 0, 0], armB: B([-1.4, 0, .25]), foreB: B([-.4, 0, 0]),
+    thighA: [-.4, 0, 0], shinA: [.5, 0, 0], thighB: B([.3, 0, 0]), shinB: B([.3, 0, 0]), at: [0, -.02, -.1] }),
+  cross: P({ torso: [-.12, 1.1, 0], head: [0, -1.0, 0], armA: [.4, 0, 1.45], foreA: [0, 0, .15], prop: [-.3, 0, 0], armB: B([-1.4, 0, .3]), foreB: B([-.4, 0, 0]),
+    thighA: [.35, 0, 0], shinA: [.6, 0, 0], thighB: B([-.6, 0, 0]), shinB: B([.25, 0, 0]), at: [0, -.06, .05] }),
+  block: P({ torso: [-.25, .7, 0], head: [-.1, -.6, 0], armA: [.2, 0, 1.6], foreA: [0, 0, .3], prop: [-.35, 0, 0], armB: B([-.8, 0, .9]), foreB: B([-.9, 0, 0]),
+    thighA: [.5, 0, 0], shinA: [.9, 0, 0], thighB: B([-.55, 0, 0]), shinB: B([0, 0, 0]), at: [0, -.1, .1] }),
+  release: P({ torso: [.35, -.35, 0], head: [-.1, .2, 0], armA: [-2.55, 0, .3], foreA: [-.35, 0, 0], prop: [-.4, 0, 0], armB: B([-.2, 0, .5]), foreB: B([-1.4, 0, 0]),
+    thighA: [-.1, 0, 0], shinA: [1.1, 0, 0], thighB: B([-.5, 0, 0]), shinB: B([.05, 0, 0]), at: [0, -.04, .2] }),
+  follow: P({ torso: [.75, -.6, 0], head: [-.4, .4, 0], armA: [-1.0, 0, -.7], foreA: [-.4, 0, 0], prop: [0, 0, 0], armB: B([.3, 0, .4]), foreB: B([-1.2, 0, 0]),
+    thighA: [-.9, 0, 0], shinA: [1.3, 0, 0], thighB: B([-.3, 0, 0]), shinB: B([.35, 0, 0]), at: [0, -.12, .32] }),
+};
+function javelinMove() {
+  const keys = [[0, R0], [.9, P(CARRY, { "~javelin": 1 })], [1.4, P(CARRY, { "~javelin": 1 })]];
+  let t = 1.6; for (let i = 0; i < 6; i++) { keys.push([t, i % 2 ? JAV.runB : JAV.runA]); t += .3; }
+  keys.push([t + .25, JAV.draw], [t + .55, JAV.cross], [t + .8, JAV.block]);
+  const rt = t + 1.08; keys.push([rt, P(JAV.release, { "~javelin": 1, "~jfly": 0 })], [rt + .02, P(JAV.release, { "~javelin": 0, "~jfly": 1 })]);
+  keys.push([rt + .45, JAV.follow], [rt + 2.2, P(JAV.follow, { "~jfly": 0 })], [rt + 3.3, R0]);
+  const hand = where(JAV.release, "prop", add(HAND_A, [0, 0, .05]));
+  return { keys, hops: [[rt, hand, rt + 2.0, add(hand, [.25, -1.2, 5.2]), 1.1]], ballSpin: [[rt, [-.45, 0, 0]], [rt + 2, [.45, 0, 0]]] };
+}
+
+// ---------- boxing: guard, jabs, crosses, hooks, a slip ----------
+const GUARD = P(sym({ thigh: [-.18, 0, .12], shin: [.35, 0, 0] }), { at: [0, -.07, 0], torso: [.12, .4, 0], head: [.1, -.4, 0],
+  armA: [-.5, 0, -.15], foreA: [-2.4, 0, 0], armB: B([-.8, 0, -.15]), foreB: B([-2.1, 0, 0]) });
+const bob = (pose, y) => P(pose, { at: [pose.at[0], pose.at[1] + y, pose.at[2]] });
+const BOX = {
+  guard: GUARD, low: bob(GUARD, -.03),
+  jab: P(GUARD, { torso: [.1, .65, 0], head: [.1, -.6, 0], armB: B([-1.52, 0, -.12]), foreB: B([-.05, 0, 0]), at: [0, -.07, .05] }),
+  cross: P(GUARD, { torso: [.12, -.5, 0], head: [.1, .45, 0], armA: [-1.52, 0, -.22], foreA: [-.05, 0, 0], thighA: [-.1, 0, .05], shinA: [.5, 0, 0], at: [0, -.08, .07] }),
+  hook: P(GUARD, { torso: [.1, -.4, 0], head: [.1, .35, 0], armB: B([-1.35, 0, .95]), foreB: B([-1.55, 0, 0]), at: [0, -.08, .03] }),
+  upper: P(GUARD, { torso: [-.05, -.35, 0], head: [0, .3, 0], armA: [-.75, 0, -.1], foreA: [-2.0, 0, 0], at: [0, -.02, .04] }),
+  dip: P(GUARD, { torso: [.35, .2, .3], head: [-.15, -.2, 0], at: [-.06, -.2, 0], thighA: [-.45, 0, .12], shinA: [.8, 0, 0], thighB: B([-.45, 0, .12]), shinB: B([.8, 0, 0]) }),
+};
+const boxSeq = ["guard", .7, "low", 1.0, "guard", 1.25, "jab", 1.4, "guard", 1.58, "jab", 1.72, "cross", 1.88, "guard", 2.15, "low", 2.4, "hook", 2.6, "guard", 2.85,
+  "dip", 3.2, "guard", 3.5, "cross", 3.64, "hook", 3.86, "upper", 4.1, "guard", 4.38, "low", 4.65, "jab", 4.8, "guard", 4.95, "jab", 5.08, "cross", 5.24, "guard", 5.55];
+
+// ---------- soccer: keepy-uppy, a knee, then a shot ----------
+const SOC = {
+  stand: P(sym({ thigh: [-.15, 0, 0], shin: [.3, 0, 0], arm: [-.25, 0, .35], fore: [-.6, 0, 0] }), { at: [0, -.04, 0], torso: [.15, 0, 0], head: [.45, 0, 0] }),
+  touch: P(sym({ arm: [-.3, 0, .45], fore: [-.6, 0, 0] }), { thighA: [-.8, 0, 0], shinA: [.55, 0, 0], thighB: B([-.12, 0, 0]), shinB: B([.25, 0, 0]), at: [0, -.03, 0], torso: [.2, 0, 0], head: [.5, 0, 0] }),
+  knee: P(sym({ arm: [-.3, 0, .5], fore: [-.6, 0, 0] }), { thighB: B([-1.45, 0, 0]), shinB: B([1.7, 0, 0]), thighA: [-.1, 0, 0], shinA: [.2, 0, 0], torso: [.12, 0, 0], head: [.6, 0, 0] }),
+  back: P({ thighA: [.55, 0, 0], shinA: [1.7, 0, 0], thighB: B([-.35, 0, 0]), shinB: B([.4, 0, 0]), armA: [-.3, 0, .2], armB: B([-.2, 0, .9]), torso: [.1, .35, 0], head: [.5, -.2, 0], at: [-.04, -.06, -.1] }),
+  strike: P({ thighA: [-1.05, 0, -.1], shinA: [.15, 0, 0], thighB: B([-.25, 0, 0]), shinB: B([.35, 0, 0]), armA: [-.1, 0, .6], armB: B([-.6, 0, .9]), torso: [-.15, -.35, 0], head: [.3, .2, 0], at: [-.03, -.04, .05] }),
+  after: P({ thighA: [-1.3, 0, -.1], shinA: [.45, 0, 0], thighB: B([-.1, 0, 0]), shinB: B([.2, 0, 0]), armA: [-.2, 0, .5], armB: B([-.4, 0, .7]), torso: [-.2, -.45, 0], head: [-.1, .3, 0], at: [0, .02, .14] }),
+};
+function soccerMove() {
+  const foot = pose => add(where(pose, "shinA", FOOT_A), [0, .13, .06]), kneeB = add(where(SOC.knee, "thighB", [-.12, .485, 0]), [0, .14, .06]);
+  const touch = foot(SOC.touch), ground = [.13, .11, .45];
+  const keys = [[0, R0], [.8, SOC.stand]], hops = [];
+  let t = 1.4;
+  keys.push([t - .25, SOC.stand]); keys.push([t, SOC.touch]); hops.push([.8, ground, t, touch, .05]);
+  for (let i = 0; i < 3; i++) { keys.push([t + .25, SOC.stand], [t + .7, SOC.stand], [t + .95, SOC.touch]); hops.push([t, touch, t + .95, touch, .75]); t += .95; }
+  keys.push([t + .25, SOC.stand], [t + .7, SOC.knee]); hops.push([t, touch, t + .95, kneeB, .55]); t += .95;
+  keys.push([t + .3, SOC.stand]); hops.push([t, kneeB, t + .85, ground, .5]); t += .85;
+  keys.push([t + .35, SOC.stand], [t + .75, SOC.back], [t + .92, SOC.strike], [t + 1.15, SOC.after], [t + 2.2, P(SOC.after, { "~sball": 0 })], [t + 3.0, R0]);
+  hops.push([t, ground, t + .92, ground, 0], [t + .92, ground, t + 2.0, [.5, .9, 6.5], .9]);
+  keys[1][1] = P(SOC.stand, { "~sball": 1 });
+  return { keys, hops, ballSpin: [[.8, [0, 0, 0]], [t + 2, [-40, 0, 0]]] };
+}
+
+// ---------- football: a quarterback's drop-back and throw ----------
+const QB = {
+  hold: P(sym({ thigh: [-.25, 0, .1], shin: [.45, 0, 0] }), { at: [0, -.06, 0], torso: [.25, 0, 0], head: [.1, 0, 0],
+    armA: [-.85, 0, -.3], foreA: [-1.45, 0, 0], armB: B([-.85, 0, -.35]), foreB: B([-1.35, 0, 0]), prop: [0, 0, 0] }),
+  drop: s => P({ at: [0, -.03, -.18 * s], torso: [.1, .3, 0], head: [0, -.3, 0], armA: [-.8, 0, -.25], foreA: [-1.5, 0, 0], armB: B([-.8, 0, -.3]), foreB: B([-1.4, 0, 0]) },
+    s % 2 ? { thighA: [.35, 0, 0], shinA: [.5, 0, 0], thighB: B([-.4, 0, 0]), shinB: B([.4, 0, 0]) } : { thighB: B([.35, 0, 0]), shinB: B([.5, 0, 0]), thighA: [-.4, 0, 0], shinA: [.4, 0, 0] }),
+  set: P({ at: [0, -.03, -.55], torso: [0, .85, 0], head: [0, -.85, 0], armA: [-.1, 0, 1.45], foreA: [0, 0, 1.55], prop: [-.3, 0, 0], armB: B([-1.35, 0, .2]), foreB: B([-.3, 0, 0]),
+    thighA: [.2, 0, .15], shinA: [.35, 0, 0], thighB: B([-.3, 0, .1]), shinB: B([.2, 0, 0]) }),
+  throw: P({ at: [0, -.05, -.4], torso: [.3, -.5, 0], head: [0, .4, 0], armA: [-2.45, 0, .35], foreA: [-.3, 0, 0], prop: [-.2, 0, 0], armB: B([-.3, 0, .3]), foreB: B([-1.3, 0, 0]),
+    thighA: [.15, 0, 0], shinA: [.7, 0, 0], thighB: B([-.45, 0, 0]), shinB: B([.15, 0, 0]) }),
+  follow: P({ at: [0, -.08, -.34], torso: [.55, -.7, 0], head: [-.25, .5, 0], armA: [-.8, 0, -.6], foreA: [-.3, 0, 0], armB: B([.1, 0, .35]), foreB: B([-1.1, 0, 0]),
+    thighA: [-.2, 0, 0], shinA: [1.0, 0, 0], thighB: B([-.35, 0, 0]), shinB: B([.25, 0, 0]) }),
+};
+function footballMove() {
+  const keys = [[0, R0], [.9, P(QB.hold, { "~football": 1 })], [1.5, QB.hold], [1.8, QB.drop(1)], [2.1, QB.drop(2)], [2.4, QB.drop(3)], [2.75, QB.set], [3.5, QB.set]];
+  const rt = 3.85; keys.push([rt, P(QB.throw, { "~football": 1, "~ffly": 0 })], [rt + .02, P(QB.throw, { "~football": 0, "~ffly": 1 })], [rt + .4, QB.follow], [rt + 2.1, P(QB.follow, { "~ffly": 0 })], [rt + 3.1, R0]);
+  const hand = where(QB.throw, "prop", add(HAND_A, [0, -.02, .06]));
+  return { keys, hops: [[rt, hand, rt + 1.9, add(hand, [.1, .3, 7]), 1.6]], ballSpin: [[rt, [-.4, 0, 0]], [rt + 1.9, [-.4, 0, 60]]] };
+}
+
+// ---------- tennis: forehand, backhand, serve ----------
+const TEN = {
+  ready: P(sym({ thigh: [-.35, 0, .12], shin: [.6, 0, 0] }), { at: [0, -.1, 0], torso: [.3, 0, 0], head: [-.15, 0, 0],
+    armA: [-.75, 0, -.25], foreA: [-.9, 0, 0], armB: B([-.75, 0, -.4]), foreB: B([-1.05, 0, 0]), prop: [-1.0, 0, 0] }),
+  fhBack: P(sym({ thigh: [-.3, 0, .15], shin: [.5, 0, 0] }), { at: [.04, -.08, 0], torso: [.15, 1.15, 0], head: [0, -1.0, 0],
+    armA: [-.35, 0, 1.0], foreA: [-.6, 0, 0], prop: [-1.1, 0, 0], armB: B([-1.35, 0, -.5]), foreB: B([-.4, 0, 0]) }),
+  fhHit: P(sym({ thigh: [-.3, 0, .15], shin: [.45, 0, 0] }), { at: [0, -.07, .05], torso: [.15, .05, 0], head: [0, 0, 0],
+    armA: [-1.3, 0, .55], foreA: [-.3, 0, 0], prop: [-1.35, 0, 0], armB: B([-.9, 0, .4]), foreB: B([-.6, 0, 0]) }),
+  fhFollow: P(sym({ thigh: [-.25, 0, .15], shin: [.4, 0, 0] }), { shinA: [.8, 0, 0], at: [-.03, -.06, .07], torso: [.1, -1.0, 0], head: [0, .8, 0],
+    armA: [-2.1, 0, -.95], foreA: [-1.5, 0, 0], prop: [-1.0, 0, 0], armB: B([-.6, 0, .3]), foreB: B([-1.2, 0, 0]) }),
+  bhBack: P(sym({ thigh: [-.3, 0, .15], shin: [.5, 0, 0] }), { at: [-.04, -.08, 0], torso: [.2, -1.2, 0], head: [0, 1.0, 0],
+    armA: [-1.0, 0, -1.15], foreA: [-.5, 0, 0], prop: [-1.2, 0, 0], armB: B([-1.05, 0, -.55]), foreB: B([-1.3, 0, 0]) }),
+  bhHit: P(sym({ thigh: [-.3, 0, .15], shin: [.45, 0, 0] }), { at: [0, -.07, .05], torso: [.15, -.25, 0], head: [0, .2, 0],
+    armA: [-1.4, 0, -.15], foreA: [-.05, 0, 0], prop: [-1.4, 0, 0], armB: B([-.4, 0, .5]), foreB: B([-.5, 0, 0]) }),
+  bhFollow: P(sym({ thigh: [-.25, 0, .15], shin: [.4, 0, 0] }), { at: [.03, -.05, .07], torso: [.1, .45, 0], head: [0, -.4, 0],
+    armA: [-2.4, 0, .85], foreA: [-.2, 0, 0], prop: [-.8, 0, 0], armB: B([-.1, 0, .8]), foreB: B([-.4, 0, 0]) }),
+  stance: P(sym({ thigh: [-.1, 0, .12], shin: [.15, 0, 0] }), { torso: [.05, .7, 0], head: [0, -.7, 0], armA: [-.6, 0, -.1], foreA: [-.6, 0, 0], prop: [-1.0, 0, 0],
+    armB: B([-.6, 0, -.3]), foreB: B([-.8, 0, 0]) }),
+  trophy: P(sym({ thigh: [-.35, 0, .12], shin: [.75, 0, 0] }), { at: [0, -.13, 0], torso: [-.3, .85, 0], head: [-.45, -.6, 0], armA: [-.2, 0, 1.55], foreA: [0, 0, 2.0], prop: [1.0, 0, 0],
+    armB: B([-2.95, 0, .15]), foreB: B([0, 0, 0]) }),
+  hit: P(sym({ thigh: [0, 0, .08], shin: [.05, 0, 0] }), { at: [0, .1, .12], torso: [.15, -.1, 0], head: [-.55, 0, 0], armA: [-3.0, 0, .15], foreA: [-.05, 0, 0], prop: [-.2, 0, 0],
+    armB: B([-1.0, 0, -.2]), foreB: B([-1.1, 0, 0]) }),
+  finish: P(sym({ thigh: [-.3, 0, .1], shin: [.5, 0, 0] }), { shinA: [1.1, 0, 0], at: [-.02, -.08, .25], torso: [.55, -.6, 0], head: [-.3, .5, 0], armA: [-.8, 0, -1.0], foreA: [-.4, 0, 0], prop: [-.6, 0, 0],
+    armB: B([-.4, 0, .4]), foreB: B([-1.2, 0, 0]) }),
+};
+function tennisMove() {
+  const keys = [[0, R0], [.8, TEN.ready], [1.05, bob(TEN.ready, .05)], [1.25, TEN.ready], [1.8, TEN.fhBack], [2.15, TEN.fhHit], [2.45, TEN.fhFollow], [3.1, TEN.ready],
+    [3.3, bob(TEN.ready, .05)], [3.5, TEN.ready], [4.05, TEN.bhBack], [4.4, TEN.bhHit], [4.7, TEN.bhFollow], [5.4, TEN.ready], [6.0, P(TEN.stance, { "~tball": 0 })],
+    [6.4, P(TEN.stance, { "~tball": 1 })], [7.3, TEN.trophy], [7.7, TEN.hit], [8.05, TEN.finish], [8.9, P(TEN.finish, { "~tball": 0 })], [9.9, R0]];
+  const handB = where(TEN.stance, "foreB", add(HAND_B, [.02, 0, .06])), head = where(TEN.hit, "prop", add(HAND_A, [0, -.47, 0]));
+  return { keys, hops: [[6.4, handB, 7.1, add(head, [0, .25, 0]), 0], [7.1, add(head, [0, .25, 0]), 7.7, head, 0], [7.7, head, 8.7, add(head, [.3, -1.9, 6]), .15]] };
+}
+
+// a move: keyframes [time (s), pose]; it starts and ends at rest. props: held the whole time (fading in and out);
+// "~name" channels time the others. hops: [t0, from, t1, to, height] flights for the ball bone. face: the angle it
+// reads best from (the figure turns there); dist: how far back the camera sits for it.
 export const MOVES = [
-  { name: "baseball", prop: 1, face: .15, keys: [[0, R0], [.9, BAT.stance], [1.8, BAT.stance], [2.4, BAT.load], [2.62, BAT.swing], [2.9, BAT.follow], [3.9, BAT.follow], [5, R0]] },
-  { name: "golf", prop: 2, face: -.15, keys: [[0, R0], [1, GOLF.address], [1.8, GOLF.address], [3, GOLF.top], [3.4, GOLF.top], [3.72, GOLF.impact], [4.05, GOLF.finish], [5.1, GOLF.finish], [6.2, R0]] },
-  { name: "armstretch", prop: 0, face: 0, keys: [[0, R0], [1.1, ST.reach], [2, ST.reach], [3, ST.bendB], [4, ST.bendB], [5, ST.bendA], [6, ST.bendA], [7, ST.reach], [8, R0], [8.8, ST.crossA], [10, ST.crossA], [10.8, ST.crossB], [12, ST.crossB], [13, R0]] },
-  { name: "legstretch", prop: 0, face: .7, keys: [[0, R0], [1.1, LEG.quadA], [2.8, LEG.quadA], [3.6, R0], [4.4, LEG.quadB], [6.1, LEG.quadB], [7.1, R0], [8.3, LEG.fold], [10, LEG.fold], [11.2, R0], [12.2, LEG.lungeA], [13.4, LEG.lungeA], [14.6, LEG.lungeB], [15.8, LEG.lungeB], [17, R0]] },
-  { name: "pullup", prop: 3, face: .1, keys: [[0, R0], [1, PULL.hang], [1.6, PULL.hang], [2.5, PULL.top], [2.9, PULL.top], [3.8, PULL.hang], [4.1, PULL.hang], [5, PULL.top], [5.4, PULL.top], [6.3, PULL.hang], [6.6, PULL.hang], [7.5, PULL.top], [7.9, PULL.top], [8.9, PULL.hang], [9.3, PULL.hang], [10.3, R0]] },
-  { name: "squat", prop: 0, face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
+  { name: "baseball", props: ["bat"], face: .15, keys: [[0, R0], [.9, BAT.stance], [1.8, BAT.stance], [2.4, BAT.load], [2.62, BAT.swing], [2.9, BAT.follow], [3.9, BAT.follow], [5, R0]] },
+  { name: "golf", props: ["club"], face: -.15, keys: [[0, R0], [1, GOLF.address], [1.8, GOLF.address], [3, GOLF.top], [3.4, GOLF.top], [3.72, GOLF.impact], [4.05, GOLF.finish], [5.1, GOLF.finish], [6.2, R0]] },
+  { name: "armstretch", face: 0, keys: [[0, R0], [1.1, ST.reach], [2, ST.reach], [3, ST.bendB], [4, ST.bendB], [5, ST.bendA], [6, ST.bendA], [7, ST.reach], [8, R0], [8.8, ST.crossA], [10, ST.crossA], [10.8, ST.crossB], [12, ST.crossB], [13, R0]] },
+  { name: "legstretch", face: .7, keys: [[0, R0], [1.1, LEG.quadA], [2.8, LEG.quadA], [3.6, R0], [4.4, LEG.quadB], [6.1, LEG.quadB], [7.1, R0], [8.3, LEG.fold], [10, LEG.fold], [11.2, R0], [12.2, LEG.lungeA], [13.4, LEG.lungeA], [14.6, LEG.lungeB], [15.8, LEG.lungeB], [17, R0]] },
+  { name: "pullup", props: ["bar"], face: .1, keys: [[0, R0], [1, PULL.hang], [1.6, PULL.hang], [2.5, PULL.top], [2.9, PULL.top], [3.8, PULL.hang], [4.1, PULL.hang], [5, PULL.top], [5.4, PULL.top], [6.3, PULL.hang], [6.6, PULL.hang], [7.5, PULL.top], [7.9, PULL.top], [8.9, PULL.hang], [9.3, PULL.hang], [10.3, R0]] },
+  { name: "squat", face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
+  { name: "track", face: 1.15, keys: trackKeys() },
+  { name: "swimming", face: .6, dist: 6.2, keys: swimKeys() },
+  { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },
+  { name: "boxing", props: ["gloves"], face: .3, keys: (() => { const k = [[0, R0]]; for (let i = 0; i < boxSeq.length; i += 2) k.push([boxSeq[i + 1] * 1.25, BOX[boxSeq[i]]]); k.push([7.9, R0]); return k; })() },
+  { name: "soccer", face: .55, ...soccerMove() },
+  { name: "football", face: .9, dist: 5.6, ...footballMove() },
+  { name: "tennis", props: ["racket"], face: .25, ...tennisMove() },
 ];
 export const duration = m => m.keys[m.keys.length - 1][0];
 
-const smooth = x => x * x * (3 - 2 * x);
-function lerpPose(a, b, k) {
-  const o = {}, keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const n of keys) { const x = a[n] || [0, 0, 0], y = b[n] || [0, 0, 0]; o[n] = [0, 1, 2].map(i => x[i] + (y[i] - x[i]) * k); }
-  return o;
+// ---------- smooth motion: monotone cubic splines through the keys ----------
+// (Fritsch-Carlson: it flows through each key without stopping, never overshoots, and a held pose stays still)
+function tangents(T, v) {
+  const n = v.length, s = [], d = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) s.push((v[i + 1] - v[i]) / (T[i + 1] - T[i]));
+  for (let i = 1; i < n - 1; i++) {
+    if (s[i - 1] * s[i] <= 0) continue;
+    const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+    d[i] = (w1 + w2) / (w1 / s[i - 1] + w2 / s[i]);
+  }
+  return d;   // the ends stay 0: a move starts and finishes at rest, still
+}
+const seg = (T, t) => { let i = 0; while (i < T.length - 2 && t >= T[i + 1]) i++; return i; };
+function herm(T, v, d, i, t) {
+  const h = T[i + 1] - T[i], x = Math.max(0, Math.min(1, (t - T[i]) / h)), x2 = x * x, x3 = x2 * x;
+  return (2 * x3 - 3 * x2 + 1) * v[i] + (x3 - 2 * x2 + x) * h * d[i] + (-2 * x3 + 3 * x2) * v[i + 1] + (x3 - x2) * h * d[i + 1];
+}
+function compile(m) {
+  if (m._c) return m._c;
+  const T = m.keys.map(k => k[0]), names = new Set(), ch = {}, vis = {};
+  for (const [, p] of m.keys) for (const n in p) names.add(n);
+  for (const n of names) {
+    if (n[0] === "~") { let last = 0; vis[n.slice(1)] = m.keys.map(([, p]) => (last = p[n] !== undefined ? p[n] : last)); continue; }
+    ch[n] = [0, 1, 2].map(c => { const v = m.keys.map(([, p]) => (p[n] || [0, 0, 0])[c]); return { v, d: tangents(T, v) }; });
+  }
+  if (m.ballSpin) { const t = m.ballSpin.map(k => k[0]); m._spin = [0, 1, 2].map(c => { const v = m.ballSpin.map(k => k[1][c]); return { t, v, d: tangents(t, v) }; }); }
+  return (m._c = { T, ch, vis });
+}
+// follow-through: hands, feet, the head and whatever is held trail their parents by a beat
+const LAG = { foreA: .06, foreB: .06, prop: .09, head: .1, shinA: .045, shinB: .045 };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// where the ball is: on a hop it flies a real arc (straight across, a parabola up and down)
+function ballAt(m, t) {
+  const H = m.hops; if (!H) return null;
+  let h = H[0]; for (const x of H) if (t >= x[0]) h = x;
+  const [t0, a, t1, b, ht] = h, k = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  const lift = Math.max(a[1], b[1]) + ht - (a[1] + b[1]) / 2;   // the arc tops out ht above the higher end
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + (ht ? 4 * lift * k * (1 - k) : 0), a[2] + (b[2] - a[2]) * k];
 }
 // the pose of move m at time t (s), scaled by amt (0 = rest, 1 = the full move)
 export function poseAt(m, t, amt = 1) {
-  const K = m.keys; let i = 0; while (i < K.length - 2 && t >= K[i + 1][0]) i++;
-  const [t0, a] = K[i], [t1, b] = K[i + 1], k = smooth(Math.max(0, Math.min(1, (t - t0) / (t1 - t0))));
-  const p = lerpPose(a, b, k);
-  if (amt !== 1) for (const n in p) p[n] = p[n].map(v => v * amt);
+  const { T, ch } = compile(m), p = {};
+  const lagK = Math.max(0, Math.min(1, (T[T.length - 1] - t) / .5));   // the trail closes up as the move comes home
+  for (const n in ch) { const tt = Math.max(0, t - (LAG[n] || 0) * lagK), i = seg(T, tt); p[n] = ch[n].map(c => herm(T, c.v, c.d, i, tt)); }
+  const b = ballAt(m, t); if (b) p.ballAt = b;
+  if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
+  if (amt !== 1) for (const n in p) if (n !== "ballAt") p[n] = p[n].map(v => (n === "at" ? v : wrap(v)) * amt);
   return p;
 }
-// how much the prop shows at time t: fades in over the first second and out over the last
-export function propAt(m, t) { const d = duration(m); return m.prop ? Math.max(0, Math.min(1, t / .6, (d - t) / .6)) : 0; }
+// how much each prop shows at time t (index = PROP id): held props fade in over the first .6 s and out over the last
+export function visAt(m, t) {
+  const out = new Array(PROPS.length).fill(0), { T, vis } = compile(m), d = duration(m), env = Math.max(0, Math.min(1, t / .6, (d - t) / .6));
+  for (const n of m.props || []) out[PROP[n]] = env;
+  const i = seg(T, t), x = Math.max(0, Math.min(1, (t - T[i]) / (T[i + 1] - T[i])));
+  for (const n in vis) { const v = vis[n]; out[PROP[n]] = Math.min(env * 4, v[i] + (v[i + 1] - v[i]) * x); }
+  return out;
+}
