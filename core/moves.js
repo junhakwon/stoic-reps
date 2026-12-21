@@ -27,15 +27,27 @@ export const BONES = [
   { n: "prop", p: 5, at: [.386, .84, .05] },   // whatever hand A holds (bat, club); its rotation is the wrist
   { n: "world", p: -1, at: [0, 0, 0] },       // fixed in space (the pull-up bar, the water)
   { n: "ball", p: -1, at: [0, 0, 0] },        // free: whatever flies (it is modelled around the origin)
+  // the finer joints, driven from the ones above (see enrich): the upper spine, the neck, the shoulder girdle, wrists, ankles
+  { n: "chest", p: 1, at: [0, 1.27, 0], jr: .2 },
+  { n: "neck", p: 14, at: [0, 1.55, -.01], jr: .07 },
+  { n: "clavA", p: 14, at: [.04, 1.48, .04], jr: .1 },
+  { n: "clavB", p: 14, at: [-.04, 1.48, .04], jr: .1 },
+  { n: "handA", p: 5, at: [.375, .885, .045], jr: .045 },
+  { n: "handB", p: 6, at: [-.375, .885, .045], jr: .045 },
+  { n: "footA", p: 9, at: [.125, .085, -.01], jr: .06 },
+  { n: "footB", p: 10, at: [-.125, .085, -.01], jr: .06 },
 ];
+// the head hangs from the neck and the arms from the shoulder girdle
+BONES[2].p = 15; BONES[3].p = 16; BONES[4].p = 17;
 export const BONE = Object.fromEntries(BONES.map((b, i) => [b.n, i]));
+export const HEEL = { A: [.125, .015, -.05], B: [-.125, .015, -.05] }, TOE = { A: [.135, .015, .15], B: [-.135, .015, .15] };
 export const HAND_A = [.386, .84, .05], HAND_B = [-.386, .84, .05], FOOT_A = [.13, .04, .08], FOOT_B = [-.13, .04, .08];
 // the props (core.js builds their particles); index = id in the shader
 export const PROPS = ["", "bat", "club", "bar", "sball", "football", "racket", "javelin", "jfly", "gloves", "tball", "ffly", "water", "barbell", "bbsq"];
 export const PROP = Object.fromEntries(PROPS.map((n, i) => [n, i]));
 // skin blending: each joint softens over this radius, so a bent elbow or knee stays one continuous shape
 export const JOINT_R = .085;
-export function joints() { return BONES.map((b, i) => ({ i, p: b.p, at: b.at })).filter(j => j.p >= 0 && !["prop"].includes(BONES[j.i].n)); }
+export function joints() { return BONES.map((b, i) => ({ i, p: b.p, at: b.at, r: b.jr || JOINT_R })).filter(j => j.p >= 0 && !["prop"].includes(BONES[j.i].n)); }
 
 // ---------- 4x4 matrices, column-major like WebGL ----------
 const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
@@ -50,15 +62,66 @@ export function apply(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + 
 // every bone's matrix for a pose ({ bone: [rx, ry, rz], at: [x, y, z] }); shiftY moves the pivots (the figure is drawn
 // centred, CENTER_Y lower than these coordinates)
 export function matrices(pose, shiftY = 0) {
-  const out = [];
-  BONES.forEach((b, i) => {
-    const r = pose[b.n] || [0, 0, 0], p = [b.at[0], b.at[1] - shiftY, b.at[2]];
+  const out = new Array(BONES.length);
+  const get = i => {   // parents first, whatever order the bones are listed in
+    if (out[i]) return out[i];
+    const b = BONES[i], r = pose[b.n] || [0, 0, 0], p = [b.at[0], b.at[1] - shiftY, b.at[2]];
     let m = mul(trans(p[0], p[1], p[2]), mul(rotXYZ(r[0], r[1], r[2]), trans(-p[0], -p[1], -p[2])));
     const off = b.n === "root" ? pose.at : pose[b.n + "At"];
     if (off) m = mul(trans(off[0], off[1], off[2]), m);
-    out.push(b.p < 0 ? m : mul(out[b.p], m));
-  });
+    return (out[i] = b.p < 0 ? m : mul(get(b.p), m));
+  };
+  BONES.forEach((_, i) => get(i));
   return out;
+}
+
+// ---------- the finer joints: what a real body does that the keys don't spell out ----------
+// The keys move the big joints. enrich() adds the rest from them, the way a body does it:
+//  - the spine bends along its length: a share of the torso's lean and turn goes to the upper spine (chest), so the back
+//    curves instead of tipping as one slab (moves that keep a braced, neutral back, like lifts, set m.spine low)
+//  - the neck takes part of the head's turn and nod
+//  - the shoulder girdle follows the arm (scapulohumeral rhythm): raised overhead, the collarbone lifts; reaching forward,
+//    the shoulder blade slides forward; swung back, it pulls back. The arm gives up the part the girdle takes
+//  - ankles: a foot on the floor stays flat on it (it keeps the shin's heading), so the shin pivots over it; off the
+//    floor the foot relaxes and its toes point (feet hang pointed in the air: pull-ups, swimming, jumps)
+const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const DEFAULT_SPINE = .45;
+function eulerXYZ(L) {   // [rx, ry, rz] of a 3x3 (row-major L[r][c]) for R = Rx Ry Rz
+  const y = Math.asin(Math.max(-1, Math.min(1, L[0][2])));
+  return [Math.atan2(-L[1][2], L[2][2]), y, Math.atan2(-L[0][1], L[0][0])];
+}
+export function enrich(p, m = {}, airK = 1) {
+  const sp = m.spine ?? DEFAULT_SPINE, T = p.torso || [0, 0, 0];
+  p.torso = T.map(v => v * (1 - sp)); p.chest = T.map(v => v * sp);
+  const H = p.head || [0, 0, 0]; p.neck = H.map(v => v * .4); p.head = H.map(v => v * .6);
+  for (const sd of ["A", "B"]) {
+    const raw = p["arm" + sd]; if (!raw) continue;
+    // (judged on the angles wrapped to ±π: a swimmer's arm winds round and round)
+    const a = sd === "A" ? raw : mirror(raw), aw = a.map(v => Math.atan2(Math.sin(v), Math.cos(v)));
+    // (all continuous through straight overhead, where forward and back meet at ±π)
+    const soft = x => (x + Math.sqrt(x * x + .01)) / 2, side = soft(aw[2]), elev = Math.hypot(Math.sqrt(aw[0] * aw[0] + .01), side);
+    const lift = .3 * sm((elev - .4) / 2.2), pro = -.2 * sm(-Math.sin(aw[0]) / .9) + .16 * sm(Math.sin(aw[0]) / .8);
+    const clav = [0, pro, lift], arm = [a[0], a[1], a[2] - lift * side / elev];
+    p["clav" + sd] = sd === "A" ? clav : mirror(clav); p["arm" + sd] = sd === "A" ? arm : mirror(arm);
+  }
+  feet(p, m, airK);
+  return p;
+}
+const POINTED = [.38, 0, 0];   // a relaxed foot in the air: toes pointing
+function feet(p, m, airK) {
+  const pointed = POINTED.map(v => v * airK);   // (airK eases the pointing in and out at a move's ends, so it starts and ends at rest)
+  if (m.air) { p.footA = pointed.slice(); p.footB = mirror(pointed); return; }
+  const M = matrices(p);
+  for (const sd of ["A", "B"]) {
+    const Ms = M[BONE["shin" + sd]], fb = BONE["foot" + sd], ankle = apply(Ms, BONES[fb].at);
+    const psi = Math.atan2(Ms[8], Ms[10]), cp = Math.cos(psi), sp = Math.sin(psi);
+    const c = [[Ms[0], Ms[1], Ms[2]], [Ms[4], Ms[5], Ms[6]], [Ms[8], Ms[9], Ms[10]]], w = [[cp, 0, -sp], [0, 1, 0], [sp, 0, cp]];
+    const L = [0, 1, 2].map(i => [0, 1, 2].map(j => c[i][0] * w[j][0] + c[i][1] * w[j][1] + c[i][2] * w[j][2]));
+    const flat = eulerXYZ(L), pw = 1 - sm((ankle[1] - BONES[fb].at[1] - .02) / .3), air = sd === "A" ? pointed : mirror(pointed);
+    const f = [0, 1, 2].map(k => air[k] + (flat[k] - air[k]) * pw);
+    // the ankle's range: about 35° up, 50° down, a little roll and twist
+    p["foot" + sd] = [Math.max(-.6, Math.min(.9, f[0])), Math.max(-.3, Math.min(.3, f[1])), Math.max(-.3, Math.min(.3, f[2]))];
+  }
 }
 
 // ---------- poses ----------
@@ -154,7 +217,7 @@ export function mirrorPose(o) {
 }
 const R0 = {};
 // where a point of a bone is in a pose (to put a ball on a foot or a racket)
-const where = (pose, bone, v) => apply(matrices(pose)[BONE[bone]], v);
+const where = (pose, bone, v) => apply(matrices(enrich({ ...pose }))[BONE[bone]], v);
 const add = (a, b) => a.map((x, i) => x + b[i]);
 
 // ---------- track: a sprint start, then strides ----------
@@ -298,7 +361,7 @@ function footballMove() {
   const rt = 3.85; keys.push([rt, P(QB.throw, { "~football": 1, "~ffly": 0 })], [rt + .02, P(QB.throw, { "~football": 0, "~ffly": 1 })], [rt + .4, QB.follow],
     [rt + .95, P(QB.follow, { "~ffly": 0 })], [rt + 2.1, QB.follow], [rt + 3.1, R0]);
   // a real pass: out of the hand at 12 m/s, 17° up, a tight spiral (7 turns a second), nose following its path
-  return { keys, throw: { t0: rt, grip: [0, -.02, .06], v: dirV(12, .3, .015), spin: 44 } };
+  return { keys, throw: { t0: rt, grip: [-.055, -.045, .05], v: dirV(12, .3, .015), spin: 44 } };
 }
 
 // ---------- tennis: forehand, backhand, serve ----------
@@ -344,9 +407,9 @@ export const MOVES = [
   { name: "armstretch", face: 0, keys: [[0, R0], [1.1, ST.reach], [2, ST.reach], [3, ST.bendB], [4, ST.bendB], [5, ST.bendA], [6, ST.bendA], [7, ST.reach], [8, R0], [8.8, ST.crossA], [10, ST.crossA], [10.8, ST.crossB], [12, ST.crossB], [13, R0]] },
   { name: "legstretch", face: .7, keys: [[0, R0], [1.1, LEG.quadA], [2.8, LEG.quadA], [3.6, R0], [4.4, LEG.quadB], [6.1, LEG.quadB], [7.1, R0], [8.3, LEG.fold], [10, LEG.fold], [11.2, R0], [12.2, LEG.lungeA], [13.4, LEG.lungeA], [14.6, LEG.lungeB], [15.8, LEG.lungeB], [17, R0]] },
   { name: "pullup", air: true, props: ["bar"], face: .1, keys: [[0, R0], [1, PULL.hang], [1.6, PULL.hang], [2.5, PULL.top], [2.9, PULL.top], [3.8, PULL.hang], [4.1, PULL.hang], [5, PULL.top], [5.4, PULL.top], [6.3, PULL.hang], [6.6, PULL.hang], [7.5, PULL.top], [7.9, PULL.top], [8.9, PULL.hang], [9.3, PULL.hang], [10.3, R0]] },
-  { name: "squat", face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
-  { name: "deadlift", face: 1.05, keys: deadliftKeys() },
-  { name: "backsquat", face: .7, keys: backSquatKeys() },
+  { name: "squat", spine: .15, face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
+  { name: "deadlift", spine: .08, stiff: true, face: 1.05, keys: deadliftKeys() },
+  { name: "backsquat", spine: .1, stiff: true, face: .7, keys: backSquatKeys() },
   { name: "track", face: 1.15, keys: trackKeys() },
   { name: "swimming", air: true, face: .6, dist: 6.2, keys: swimKeys() },
   { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },
@@ -437,10 +500,12 @@ export function poseAt(m, t, amt = 1, noBall = false) {
     }
     p[n] = acc;
   }
+  enrich(p, m, ss(Math.min(t, end - t) / .8));
   // the ground: if a foot would sink through the floor, the whole body rises by that much (moves in the air skip it)
   if (!m.air) {
-    // (a soft minimum of the two feet, so the hand-over from one foot to the other doesn't jolt)
-    const M = matrices(p), fa = apply(M[BONE.shinA], FOOT_A)[1], fb = apply(M[BONE.shinB], FOOT_B)[1], k = .008;
+    // (the lowest of each foot's heel and toe; a soft minimum of the two feet, so the hand-over doesn't jolt)
+    const M = matrices(p), lowF = sd => Math.min(apply(M[BONE["foot" + sd]], HEEL[sd])[1], apply(M[BONE["foot" + sd]], TOE[sd])[1]) + FOOT_A[1] - HEEL.A[1];
+    const fa = lowF("A"), fb = lowF("B"), k = .008;
     const low = Math.min(fa, fb) - k * Math.log(Math.exp(-Math.abs(fa - fb) / k) + 1) + k * Math.LN2, dip = FOOT_A[1] - low;
     // (eased in over the first 2.4 cm, so a foot settles onto the floor instead of striking it)
     const K = .012, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;

@@ -209,22 +209,87 @@ const SKIN = [
 // things the figure holds, hits or hangs from during its idle moves (core/moves.js). Hand-held ones ride the "prop"
 // bone (hand A, the wrist); thrown and kicked ones ride the free "ball" bone, modelled around the origin.
 const H = HAND_A, at = (dx, dy, dz) => [H[0] + dx, H[1] + dy, H[2] + dz], atB = (dx, dy, dz) => [HAND_B[0] + dx, HAND_B[1] + dy, HAND_B[2] + dz];
+// ---------- the sports' gear, modelled on the real things ----------
+// tints (a prop's colour): 0 the figure's light, 1 ember red, 2 calm blue, 3 white, 4 steel, 5 leather brown,
+// 6 optic yellow, 7 ash wood, 8 bumper-plate blue, 9 near-black
+const off3 = (c, d) => c.map((v, i) => v + d[i]), dist3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+// a solid of revolution along a->b with radius profile [[t, r], ...], and a run of thin tubes through points
+const lathe = (a, b, prof, o) => ({ a, b, loft: prof.map(([t, r]) => [t, r, r, 0]), ...o });
+const chain = (pts, r, o, per = 600) => pts.slice(1).map((b, i) => ({ a: pts[i], b, r1: r, r2: r, n: Math.max(3, Math.round(per * dist3(pts[i], b))), ...o }));
+// an American football: 28 cm tip to tip, 17 cm across, pointed prolate leather, four seams, white laces over one of them
+function football(c, prop, bn) {
+  const L = .14, R = .085, o = { prop, bn }, rad = t => R * Math.pow(Math.sin(Math.PI * t), .8);
+  const parts = [lathe(off3(c, [0, 0, -L]), off3(c, [0, 0, L]), [...Array(21)].map((_, i) => [i / 20, rad(i / 20)]), { n: 760, tint: 5, ...o })];
+  for (const ang of [.785, 2.356, 3.927, 5.498]) parts.push(...chain([...Array(13)].map((_, i) => { const t = .05 + .9 * i / 12, r = rad(t) + .0012; return off3(c, [r * Math.cos(ang), r * Math.sin(ang), -L + 2 * L * t]); }), .0013, { tint: 9, ...o }, 420));
+  parts.push({ a: off3(c, [0, R + .002, -.052]), b: off3(c, [0, R + .002, .052]), r1: .0022, r2: .0022, n: 70, tint: 3, ...o });
+  for (let k = 0; k < 8; k++) { const z = -.042 + k * .012, y = rad(.5 + z / (2 * L)) + .002; parts.push({ a: off3(c, [-.014, y - .002, z]), b: off3(c, [.014, y - .002, z]), r1: .002, r2: .002, n: 20, tint: 3, ...o }); }
+  return parts;
+}
+// a javelin: 2.6 m, the grip's cord binding at the balance point, the shaft swelling there and tapering to the tail,
+// a steel point at the front
+function javelin(c, prop, bn) {
+  const o = { prop, bn }, Z = z => off3(c, [0, 0, z]);
+  return [
+    lathe(Z(-1.55), Z(.8), [[0, .003], [.07, .006], [.35, .011], [.62, .0145], [.72, .0145], [.9, .0115], [1, .0095]], { n: 760, tint: 4, ...o }),
+    lathe(Z(.8), Z(1.05), [[0, .0095], [.2, .0085], [1, 0]], { n: 90, tint: 3, ...o }),
+    lathe(Z(-.08), Z(.08), [[0, .0165], [.1, .0175], [.9, .0175], [1, .0165]], { n: 150, tint: 1, ...o }),
+  ];
+}
+// an Olympic barbell along x about c: a 28 mm bar, collar flanges, 50 mm sleeves, a red 25 kg and a blue 20 kg bumper
+// plate (45 cm across, with steel hubs) on each side and a spring clip outside them
+function barbell(c, prop, bn) {
+  const o = { prop, bn }, X = x => off3(c, [x, 0, 0]), parts = [{ a: X(-.655), b: X(.655), r1: .014, r2: .014, n: 420, tint: 4, ...o }];
+  for (const s of [1, -1]) {
+    parts.push(lathe(X(s * .655), X(s * .69), [[0, .026], [.3, .038], [.7, .038], [1, .026]], { n: 60, tint: 4, ...o }));
+    parts.push({ a: X(s * .69), b: X(s * 1.1), r1: .025, r2: .025, n: 180, tint: 4, ...o });
+    let x0 = .695;
+    for (const [th, tint] of [[.068, 1], [.058, 8]]) {
+      parts.push(lathe(X(s * x0), X(s * (x0 + th)), [[0, .225], [1, .225]], { n: 240, tint, ...o }));
+      for (const xf of [x0, x0 + th]) parts.push({ disk: X(s * xf), R: [.222, .222], n: 230, alpha: .75, tint, ...o }, { ring: X(s * xf), R: [.055, .055], n: 34, tint: 4, ...o });
+      x0 += th + .002;
+    }
+    parts.push(lathe(X(s * (x0 + .004)), X(s * (x0 + .032)), [[0, .034], [1, .034]], { n: 50, tint: 4, ...o }));
+  }
+  return parts;
+}
+// a tennis ball's seam: the classic two-lobed curve round the sphere
+const tennisSeam = r => [...Array(41)].map((_, i) => { const t = i / 40 * 6.2832, a = .75, b = .25, x = a * Math.cos(t) + b * Math.cos(3 * t), y = a * Math.sin(t) - b * Math.sin(3 * t), z = 2 * Math.sqrt(a * b) * Math.sin(2 * t), n = Math.hypot(x, y, z); return [x / n * r, y / n * r, z / n * r]; });
+// a soccer ball's panels: the 12 black pentagons sit at an icosahedron's corners, the rest is white
+const ICO = (() => { const f = 1.618034, v = []; for (const a of [-1, 1]) for (const b of [-1, f]) { const bb = b < 0 ? -f : f; v.push([0, a, bb], [a, bb, 0], [bb, 0, a]); } return v.map(p => { const n = Math.hypot(...p); return p.map(x => x / n); }); })();
+const soccerPanel = d => ICO.some(p => p[0] * d.x + p[1] * d.y + p[2] * d.z > .975) ? 9 : 3;
+// a tennis racket in its y-z plane: the grip with its butt cap, the open throat, a thick oval frame, the string bed
+function racket() {
+  const o = { prop: "racket", bn: "prop" }, cy = -.47, Rz = .125, Ry = .165, P0 = (y, z) => at(0, y, z);
+  const parts = [lathe(at(0, .07, 0), at(0, -.2, 0), [[0, .02], [.04, .019], [.1, .0165], [1, .0165]], { n: 230, tint: 3, ...o })];
+  for (const z of [.07, -.07]) parts.push({ a: P0(-.2, 0), b: P0(cy + Ry * Math.sqrt(1 - (z / Rz) ** 2), z), r1: .009, r2: .008, n: 70, tint: 1, ...o });
+  parts.push(...chain([...Array(49)].map((_, i) => { const t = i / 48 * 6.2832; return P0(cy + Ry * Math.cos(t), Rz * Math.sin(t)); }), .0085, { tint: 1, ...o }, 560));
+  const ri = .94;
+  for (let z = -.099; z <= .1; z += .0165) { const h = Ry * ri * Math.sqrt(Math.max(0, 1 - (z / (Rz * ri)) ** 2)); parts.push({ a: P0(cy - h, z), b: P0(cy + h, z), r1: .0008, r2: .0008, n: Math.round(h * 2 * 200), alpha: .6, ...o }); }
+  for (let y = -.148; y <= .149; y += .0165) { const h = Rz * ri * Math.sqrt(Math.max(0, 1 - (y / (Ry * ri)) ** 2)); parts.push({ a: P0(cy + y, -h), b: P0(cy + y, h), r1: .0008, r2: .0008, n: Math.round(h * 2 * 200), alpha: .6, ...o }); }
+  return parts;
+}
 const PROP_GEO = [
-  { a: at(0, 0, -.07), b: at(0, 0, .8), r1: .017, r2: .036, prop: "bat", bn: "prop", n: 700 },
-  { a: at(0, .05, 0), b: at(0, -.86, .02), r1: .015, r2: .012, prop: "club", bn: "prop", n: 480 },
-  { e: at(0, -.9, .06), r: [.025, .03, .06], prop: "club", bn: "prop", n: 160 },
-  { a: [-.62, 2.1, .04], b: [.62, 2.1, .04], r1: .022, r2: .022, prop: "bar", bn: "world", n: 650 },
-  { e: [0, 0, 0], r: [.11, .11, .11], prop: "sball", bn: "ball", n: 650 },
-  { e: at(0, -.02, .06), r: [.05, .05, .095], prop: "football", bn: "prop", n: 300, tint: 1 },
-  { a: at(0, .05, 0), b: at(0, -.28, 0), r1: .015, r2: .017, prop: "racket", bn: "prop", n: 160 },
-  { ring: at(0, -.47, 0), R: [.125, .165], prop: "racket", bn: "prop", n: 460 },
-  { disk: at(0, -.47, 0), R: [.115, .155], plane: "yz", prop: "racket", bn: "prop", n: 200, alpha: .45 },
-  { a: at(0, 0, -.72), b: at(0, 0, .8), r1: .012, r2: .006, prop: "javelin", bn: "prop", n: 480 },
-  { a: [0, 0, -.72], b: [0, 0, .8], r1: .012, r2: .006, prop: "jfly", bn: "ball", n: 480 },
+  // a wooden baseball bat: knob, slim handle, the taper, the barrel, a rounded end
+  lathe(at(0, 0, -.07), at(0, 0, .8), [[0, 0], [.004, .027], [.018, .027], [.032, .0135], [.33, .0145], [.5, .021], [.65, .03], [.8, .033], [.97, .033], [.99, .028], [1, 0]], { prop: "bat", bn: "prop", n: 820, tint: 7 }),
+  // a golf iron: rubber grip, tapering steel shaft, the hosel, a bladed head with its sole
+  lathe(at(0, .05, 0), at(0, -.22, .005), [[0, .0125], [1, .0095]], { prop: "club", bn: "prop", n: 170, tint: 9 }),
+  lathe(at(0, -.22, .005), at(0, -.86, .02), [[0, .0075], [1, .0055]], { prop: "club", bn: "prop", n: 320, tint: 4 }),
+  lathe(at(0, -.86, .02), at(0, -.905, .03), [[0, .006], [1, .009]], { prop: "club", bn: "prop", n: 40, tint: 4 }),
+  { e: at(0, -.9, .075), r: [.012, .027, .05], prop: "club", bn: "prop", n: 230, tint: 4 },
+  { e: at(.003, -.922, .075), r: [.017, .008, .048], prop: "club", bn: "prop", n: 90, tint: 4 },
+  // a steel pull-up bar with its mounts
+  { a: [-.62, 2.1, .04], b: [.62, 2.1, .04], r1: .016, r2: .016, prop: "bar", bn: "world", n: 520, tint: 4 },
+  ...[.62, -.62].map(x => ({ a: [x, 2.1, .04], b: [x, 2.4, .04], r1: .014, r2: .014, prop: "bar", bn: "world", n: 110, tint: 4 })),
+  // a size-5 soccer ball: 22 cm, white with black pentagons
+  { e: [0, 0, 0], r: [.11, .11, .11], prop: "sball", bn: "ball", n: 1400, pat: soccerPanel },
+  ...football(at(-.055, -.045, .05), "football", "prop"),
+  ...racket(),
+  ...javelin(at(0, 0, 0), "javelin", "prop"),
+  ...javelin([0, 0, 0], "jfly", "ball"),
   // boxing gloves: a padded mitt bigger than the fist, a blunt striking roll over the knuckles, the thumb sewn to the
   // mitt's front, a laced cuff up the wrist with a strap round it (the hand hangs palm-in, so the palm side faces in)
   ...S2(s => {
-    const g = (dx, dy, dz) => (s > 0 ? at : atB)(s * dx, dy, dz), bn = s > 0 ? "foreA" : "foreB", o = { prop: "gloves", bn, tint: 1 };
+    const g = (dx, dy, dz) => (s > 0 ? at : atB)(s * dx, dy, dz), bn = s > 0 ? "handA" : "handB", o = { prop: "gloves", bn, tint: 1 };
     return [
       { e: g(.004, -.05, .014), r: [.064, .088, .074], n: 460, ...o },
       { e: g(.006, -.112, .014), r: [.06, .042, .07], n: 200, ...o },
@@ -235,13 +300,13 @@ const PROP_GEO = [
       { ring: g(0, .115, .006), R: [.052, .052], plane: "xz", n: 70, ...o },
     ];
   }).flat(),
-  { e: [0, 0, 0], r: [.04, .04, .04], prop: "tball", bn: "ball", n: 140, tint: 1 },
-  { e: [0, 0, 0], r: [.05, .05, .095], prop: "ffly", bn: "ball", n: 300, tint: 1 },
-  // the deadlift's bar rides hand A and reaches across to hand B; the back squat's rests on the shoulders (torso)
-  { a: at(.36, 0, 0), b: at(-1.132, 0, 0), r1: .016, r2: .016, prop: "barbell", bn: "prop", n: 520 },
-  ...[.25, -1.022].flatMap(x => [{ ring: at(x, 0, 0), R: [.225, .225], prop: "barbell", bn: "prop", n: 300 }, { disk: at(x, 0, 0), R: [.215, .215], prop: "barbell", bn: "prop", n: 260, alpha: .4, tint: 1 }]),
-  { a: [.76, 1.5, -.12], b: [-.76, 1.5, -.12], r1: .016, r2: .016, prop: "bbsq", bn: "torso", n: 520 },
-  ...[.65, -.65].flatMap(x => [{ ring: [x, 1.5, -.12], R: [.225, .225], prop: "bbsq", bn: "torso", n: 300 }, { disk: [x, 1.5, -.12], R: [.215, .215], prop: "bbsq", bn: "torso", n: 260, alpha: .4, tint: 1 }]),
+  // a tennis ball: 6.7 cm, optic yellow felt, its white seam
+  { e: [0, 0, 0], r: [.0335, .0335, .0335], prop: "tball", bn: "ball", n: 260, tint: 6 },
+  ...chain(tennisSeam(.0345), .0012, { prop: "tball", bn: "ball", tint: 3 }, 700),
+  ...football([0, 0, 0], "ffly", "ball"),
+  // the deadlift's bar rides hand A and reaches across to hand B; the back squat's rests on the upper back
+  ...barbell(at(-.386, 0, 0), "barbell", "prop"),
+  ...barbell([0, 1.5, -.12], "bbsq", "chest"),
   { disk: [0, 1.03, -.05], R: [.8, 1.5], plane: "xz", prop: "water", bn: "world", n: 1600, alpha: .3, tint: 2 },
 ];
 const HEART = new T.Vector3(.06, 1.38, .07);
@@ -270,6 +335,25 @@ function actOf(p) {
   return null;
 }
 const JNT = joints(), smooth01 = x => x * x * (3 - 2 * x);
+// how a point on bone bn shares itself out over the finer joints: [bone, second bone, the second's weight], or null for
+// the ordinary blend at the joint. The spine bends over its whole length (the lower back into the chest), the shoulder's
+// top rides the collarbone, the neck blends into head and chest, and the hand and foot hinge at the wrist and ankle
+function region(v, bn) {
+  const y = v.y, ax = Math.abs(v.x), sd = v.x >= 0 ? "A" : "B";
+  if (bn === "torso") {
+    if (y < 1.1) return null;
+    if (ax > .1 && y > 1.33) { const wc = smooth01(Math.min(1, (ax - .1) / .1)) * smooth01(Math.min(1, (y - 1.33) / .12)); if (wc > .02) return [BONE.chest, BONE["clav" + sd], wc]; }
+    return [BONE.torso, BONE.chest, smooth01(Math.min(1, (y - 1.1) / .35))];
+  }
+  if (bn === "head") {
+    if (y >= 1.72) return null;
+    if (y >= 1.6) return [BONE.head, BONE.neck, 1 - smooth01((y - 1.6) / .12)];
+    return [BONE.neck, BONE.chest, .5 * (1 - smooth01(Math.max(0, Math.min(1, (y - 1.46) / .14))))];
+  }
+  if (/^fore/.test(bn) && y < .93) return [BONE["hand" + bn.slice(-1)], BONE[bn], 1 - smooth01(Math.min(1, (.93 - y) / .06))];
+  if (/^shin/.test(bn) && y < .14) return [BONE["foot" + bn.slice(-1)], BONE[bn], smooth01(Math.max(0, (y - .06) / .08))];
+  return null;
+}
 function buildFigure(total) {
   const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   // share the muscles' particles by volume (a spindle is about half a cylinder)
@@ -284,7 +368,7 @@ function buildFigure(total) {
     ...SKIN.map(p => ({ p: { ...p, skin: true }, n: Math.round(p.n * 1.4), dn: 1 })), ...LINES.map(p => ({ p, n: p.n, dn: 1 })),
     ...VEIN_PARTS.map(p => ({ p, n: p.n, dn: 1 })), ...FEATURES.map(p => ({ p, n: p.n, dn: 1 })), ...PROP_GEO.map(p => ({ p, n: p.n, dn: p.alpha || 1 }))];
   for (const { p, n, dn } of all) {
-    if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); a.bone = BONE[p.bn]; anchors[p.reg].push(a); }
+    if (p.reg < NEUTRAL) { const c = p.e || p.sp[0].map((x, k) => (x + p.sp[1][k]) / 2), a = new T.Vector3(c[0], c[1] - CENTER_Y, c[2]); const rg = region({ x: c[0], y: c[1], z: c[2] }, p.bn); a.bone = rg ? (rg[2] > .5 ? rg[1] : rg[0]) : BONE[p.bn]; anchors[p.reg].push(a); }
     // a spindle's frame: its axis, and two directions across it (u faces out of the body where it can)
     let L = 0, strands = null;
     if (p.sp) {
@@ -348,11 +432,14 @@ function buildFigure(total) {
       }
       // a second bone near a joint (elbow, knee, hip, shoulder, neck, waist): the particle follows both, so a bent
       // limb stays one continuous shape instead of two pieces with a gap
-      const b1 = BONE[bn]; let b2 = b1, w = 0;
-      if (!p.prop) for (const j of JNT) {
+      // (the spine, neck, shoulder girdle, wrists and ankles share their load over a stretch of the body instead)
+      let b1 = BONE[bn], b2 = b1, w = 0;
+      const rg = p.prop ? null : region(v, bn);
+      if (rg) [b1, b2, w] = rg;
+      else if (!p.prop) for (const j of JNT) {
         const other = j.i === b1 ? j.p : j.p === b1 ? j.i : -1; if (other < 0) continue;
-        const dd = Math.hypot(v.x - j.at[0], v.y - j.at[1], v.z - j.at[2]); if (dd >= JOINT_R) continue;
-        const ww = .5 * (1 - smooth01(dd / JOINT_R)); if (ww > w) { w = ww; b2 = other; }
+        const dd = Math.hypot(v.x - j.at[0], v.y - j.at[1], v.z - j.at[2]); if (dd >= j.r) continue;
+        const ww = .5 * (1 - smooth01(dd / j.r)); if (ww > w) { w = ww; b2 = other; }
       }
       pos.push(v.x, v.y - CENTER_Y, v.z); dir.push(q.x, q.y, q.z); reg.push(p.prop || p.skin || p.line || p.vein ? NEUTRAL : p.reg); bone.push(b1); bone2.push(b2); wgt.push(w); prop.push(p.prop ? PROP[p.prop] : 0); skin.push(p.skin ? 1 : p.line ? 2 : p.vein ? 3 : 0);
       // ambient occlusion (baked): surfaces that face into the body (inner arms and thighs, the flanks under the arms)
@@ -376,15 +463,23 @@ function buildFigure(total) {
         else if (/^thigh/.test(p.bn)) { drv = actIndex("kneeFlex", sA); bw = .4; } else if (/^shin/.test(p.bn)) { drv = actIndex("calf", sA); bw = .3; }
       }
       flex.push(drv + Math.min(.99, bw)); fibs.push(fib.x, fib.y, fib.z);
-      tier.push(p.prop || p.skin || p.line || p.vein ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
+      tier.push(p.prop || p.skin || p.line || p.vein ? 0 : Math.random()); seed.push(Math.random()); breath.push(p.prop ? (p.pat ? p.pat(d) : p.tint || 0) : (p.br || 0)); dens.push(dn);   // a prop's breath slot holds its tint
     }
   }
   // shuffle the particles: the lighter quality levels draw only the first part of the buffer, and in build order that
   // cut whole body parts (the legs come last) instead of thinning the whole figure evenly
-  const pn = pos.length / 3, ord = [...Array(pn).keys()];
-  for (let i = pn - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ord[i], ord[j]] = [ord[j], ord[i]]; }
-  const mix = (a, k) => { const o = new Array(a.length); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
-  [pos, dir, fibs] = [mix(pos, 3), mix(dir, 3), mix(fibs, 3)]; [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex] = [reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex].map(a => mix(a, 1));
+  // The sports' gear goes in a buffer of its own, grouped by prop, so only the gear in play is drawn at all
+  const pn = pos.length / 3, body = [...Array(pn).keys()].filter(i => !prop[i]);
+  for (let i = body.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [body[i], body[j]] = [body[j], body[i]]; }
+  const gear = [...Array(pn).keys()].filter(i => prop[i]).sort((a, b) => prop[a] - prop[b]), ranges = {};
+  gear.forEach((src, i) => { const r = ranges[prop[src]] || (ranges[prop[src]] = [i, 0]); r[1]++; });
+  const geo = ord => {
+    const mix = (a, k) => { const o = new Array(ord.length * k); ord.forEach((src, i) => { for (let c = 0; c < k; c++) o[i * k + c] = a[src * k + c]; }); return o; };
+    return build(mix(pos, 3), mix(dir, 3), mix(fibs, 3), ...[reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex].map(a => mix(a, 1)));
+  };
+  return { geo: geo(body), gear: geo(gear), ranges, anchors, count: body.length };
+}
+function build(pos, dir, fibs, reg, tier, seed, breath, dens, bone, bone2, wgt, prop, skin, ao, flex) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("aDir", new T.Float32BufferAttribute(dir, 3));
@@ -400,7 +495,7 @@ function buildFigure(total) {
   g.setAttribute("aSkin", new T.Float32BufferAttribute(skin, 1));
   g.setAttribute("aFlex", new T.Float32BufferAttribute(flex, 1));
   g.setAttribute("aFib", new T.Float32BufferAttribute(fibs, 3));
-  return { geo: g, anchors, count: pos.length / 3 };
+  return g;
 }
 
 const FIG_VS = `
@@ -412,6 +507,11 @@ uniform mat4 uBone[NBONE];
 uniform vec3 uHeart, uCalm, uEmber, uHot, uDormant;
 attribute vec3 aDir, aFib; attribute float aReg, aTier, aSeed, aBreath, aDensAO, aBone, aJoint, aProp, aSkin, aFlex;
 varying vec3 vCol; varying float vA;
+// a prop's colour by its tint (see PROP_GEO)
+vec3 propCol(float t) {
+  return t < .5 ? mix(uCalm, uHot, .75) : t < 1.5 ? uEmber : t < 2.5 ? uCalm : t < 3.5 ? vec3(1.) : t < 4.5 ? vec3(.74, .8, .9)
+    : t < 5.5 ? vec3(.72, .36, .15) : t < 6.5 ? vec3(.86, 1., .22) : t < 7.5 ? vec3(.92, .74, .48) : t < 8.5 ? vec3(.2, .45, 1.) : vec3(.2, .21, .24);
+}
 void main() {
   float aDens = floor(aDensAO) / 1000., aAO = fract(aDensAO), aBone2 = floor(aJoint), aW = fract(aJoint);
   int r = int(aReg + .5);
@@ -482,7 +582,7 @@ void main() {
     vCol = mix(uCalm, vec3(1.), .3 + .3 * edge); vA = (.025 + 1.15 * edge) * (.85 + .15 * tw); sz = .8 + .9 * edge;
   }
   // props: their own colour (white, ember or calm), steady and solid
-  if (aProp > .5) { vCol = aBreath > 1.5 ? uCalm : aBreath > .5 ? uEmber : mix(uCalm, uHot, .75); vA = show * (.85 + spark * .3) * tw * pv * aDens; sz = 1.5 + spark; }
+  if (aProp > .5) { vCol = propCol(aBreath); vA = show * (.85 + spark * .3) * tw * pv * aDens; sz = 1.5 + spark; }
   if (uGlow > .5) { sz *= 2.6; vA *= .016 * aDens * (.7 + .5 * hot); }
   if (aProp < .5) sz *= .88;   // a dense figure: finer, fainter points add up to a sharper image
   vA *= uFade;
@@ -577,7 +677,7 @@ function buildDust(n, ring) {
 }
 
 // ---------- the scene ----------
-let restAnchors, cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
+let gearFig, gearGlow, gearRanges, restAnchors, cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
 let stage = null, lensEl = null, running = false, visible = false, raf = 0, last = 0, t0 = performance.now();
 let state = null, sel = -1, selAmt = 0, lensOn = false, labels = [], onPick = () => {}, onBeat = () => {};
 const view = { rot: .35, vrot: 0, tilt: .06, dist: 5, distTo: 5, idleAt: 0, hold: false };
@@ -605,6 +705,8 @@ export function init(canvas, opts = {}) {
   // the haze: same particles and uniforms, additive
   glowMat = figMat.clone(); glowMat.uniforms = figMat.uniforms; glowMat.blending = T.AdditiveBlending; glowMat.uniforms = Object.assign({}, figMat.uniforms, { uGlow: { value: 1 } });
   glow = new T.Points(f.geo, glowMat); glow.frustumCulled = false; glow.renderOrder = 1; group.add(glow);
+  gearRanges = f.ranges; gearFig = new T.Points(f.gear, figMat); gearGlow = new T.Points(f.gear, glowMat);
+  for (const o of [gearFig, gearGlow]) { o.frustumCulled = false; o.renderOrder = o === gearFig ? 2 : 1; o.visible = false; group.add(o); }
   dustMat = new T.ShaderMaterial({ vertexShader: DUST_VS, fragmentShader: DUST_FS, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uPx: { value: Q.px }, uFade: { value: 1 }, uStreak: { value: 0 }, uStar: { value: new T.Color() }, uEmber: { value: new T.Color() } } });
   dust = new T.Points(buildDust(1600, RING), dustMat); dust.frustumCulled = false; group.add(dust);
@@ -773,9 +875,36 @@ const act = { m: null, t: 0, amt: 0, next: 0, order: [], atRest: false };
 const HEART0 = HEART.clone().setY(HEART.y - CENTER_Y);
 let movesOn = true;
 export function setMoves(on) { movesOn = !!on; }
-export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = act.lin = 1; act.hold = at > 0; act.free = false; } start(); }
+export function playMove(name, at = 0) { const m = MOVES.find(x => x.name === name); if (m) { act.m = m; act.t = at; act.amt = act.lin = 1; act.sp = null; act.hold = at > 0; act.free = false; } start(); }
 export function movesPlayed() { return act.count || 0; }
 export function moveNow() { return act.m ? { name: act.m.name, t: act.t, amt: act.amt } : null; }
+// follow-through: mass lags. Each of these joints is a damped spring chasing where the move puts it, plus a share of its
+// parents' turn (its inertia: k), so a hand trails the forearm's swing and flicks past when it stops, the head settles
+// after the body turns, the chest lags the hips, the arms swing a beat behind the shoulders. [joint, parents, k, w, zeta]
+const FOLLOW = [
+  ["handA", ["foreA", "armA"], .5, 19, .42], ["handB", ["foreB", "armB"], .5, 19, .42],
+  ["foreA", ["armA"], .16, 17, .55], ["foreB", ["armB"], .16, 17, .55],
+  ["armA", ["chest", "torso"], .14, 15, .6], ["armB", ["chest", "torso"], .14, 15, .6],
+  ["chest", ["torso", "root"], .22, 14, .62], ["head", ["neck", "chest", "torso"], .3, 12, .55],
+];
+function follow(pose, dt) {
+  if (act.m && act.m.stiff) { act.sp = null; return; }   // two-handed lifts keep both hands on the bar
+  const S = act.sp || (act.sp = {}), TAU = 6.283185307179586;
+  const h = Math.min(dt, 1 / 120), n = Math.max(1, Math.ceil(dt / h - 1e-6)), hh = dt / n;
+  let moving = 0;
+  for (const [c, ps, k, w, z] of FOLLOW) {
+    const tgt = pose[c] || [0, 0, 0], goal = [0, 1, 2].map(i => tgt[i] + k * ps.reduce((a, q) => a + (pose[q] ? pose[q][i] : 0), 0));
+    const st = S[c] || (S[c] = { x: goal.slice(), v: [0, 0, 0] });
+    for (let i = 0; i < 3; i++) {
+      const d = goal[i] - st.x[i]; if (Math.abs(d) > Math.PI) st.x[i] += TAU * Math.round(d / TAU);   // a wrapped angle, not a real jump
+      for (let s = 0; s < n; s++) { st.v[i] += hh * (w * w * (goal[i] - st.x[i]) - 2 * z * w * st.v[i]); st.x[i] += hh * st.v[i]; }
+      moving = Math.max(moving, Math.abs(goal[i] - st.x[i]) + Math.abs(st.v[i]) * .05);
+    }
+    const off = st.x.map((x, i) => Math.max(-.6, Math.min(.6, x - goal[i])));
+    pose[c] = tgt.map((v, i) => v + off[i]);
+  }
+  act.settling = moving > 1e-4;
+}
 function moveFrame(now, dt) {
   // a drag or a pinch doesn't stop a move: you can turn the figure and look at it while it plays
   const busy = !movesOn || !!focus || lensOn || sel >= 0 || cineT >= 0;
@@ -807,6 +936,7 @@ function moveFrame(now, dt) {
       add("armA", [.02 * br, 0, .015 * br]); add("armB", [.02 * br, 0, -.015 * br]);
     }
   }
+  follow(pose, dt);
   const M = matrices(pose, CENTER_Y), u = figMat.uniforms;
   M.forEach((m, i) => u.uBone.value[i].fromArray(m));
   { // each action's state right now (-1 stretched .. 0 rest .. 1 shortened), from the joints' angles
@@ -827,15 +957,18 @@ function moveFrame(now, dt) {
     for (const n of ACTS) set(n, A[n], Bs[n]);
     F[27] = cl(T0[0] / .9); F[28] = -F[27];
   }
-  { const pv = act.m ? visAt(act.m, act.t) : null; for (let i = 0; i < u.uPropV.value.length; i++) u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; }
+  { const pv = act.m ? visAt(act.m, act.t) : null; let a = Infinity, b = -1;
+    for (let i = 0; i < u.uPropV.value.length; i++) { u.uPropV.value[i] = pv ? pv[i] * act.amt : 0; const r = gearRanges[i]; if (u.uPropV.value[i] > 0 && r) { a = Math.min(a, r[0]); b = Math.max(b, r[0] + r[1]); } }
+    // draw only the span of gear in play (none at all between moves)
+    gearFig.visible = b > a; gearGlow.visible = b > a && glow.visible; if (b > a) gearFig.geometry.setDrawRange(a, b - a); }
   // some moves need room (a swimmer lies flat, a javelin flies): the camera eases back for them
   if (act.m && act.m.dist && !view.hold && P.size < 2 && !act.free) { view.distTo = 5 + (act.m.dist - 5) * act.amt; act.zoomed = true; } else if (act.zoomed && !act.m) { view.distTo = 5; act.zoomed = false; }
   // the muscles' anchor points ride along, so tags, taps and the energy that flies to a muscle land where it is now
   restAnchors.forEach((a, i) => a.forEach((v, k) => anchors[i][k].set(...boneApply(M[v.bone], [v.x, v.y, v.z]))));
-  u.uHeart.value.set(...boneApply(M[BONE.torso], [HEART0.x, HEART0.y, HEART0.z]));
+  u.uHeart.value.set(...boneApply(M[BONE.chest], [HEART0.x, HEART0.y, HEART0.z]));
   // turn toward the angle the move reads best from
   if (act.m && !view.hold && !act.free) { let d = act.m.face - view.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); view.rot += d * Math.min(1, dt * .9) * act.amt; }
-  act.atRest = !act.m && (act.idleK ?? 0) < 1e-4;
+  act.atRest = !act.m && (act.idleK ?? 0) < 1e-4 && !act.settling;
 }
 
 // ---------- the dive, frame by frame ----------
