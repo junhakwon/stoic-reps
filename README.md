@@ -19,7 +19,10 @@ them), so later launches skip the build: about 0.9 s to a live figure instead of
 The figure stands on a floor: a faint pool of light in the look's colour, with soft contact shadows under its feet,
 hands, hips and chest that are tight and dark at the floor and spread and fade as each lifts (a jump leaves the floor
 under it). On the bare Train screen the figure is placed from the Begin button's measured position, so its feet stand just
-above it on any screen height, with the head kept in view.
+above it on any screen height, with the head kept in view. A hot muscle's points are finer and each a little fainter, so
+they add up to glowing ember with its light and shadow showing instead of a flat white blob. Standing between moves,
+the figure glances about: every few seconds the head turns (on a critically damped spring, no snap) to look somewhere
+and holds there, and the chest follows a little later.
 Charts draw a smooth line that never overshoots a point, a soft fill under it and a ringed latest point, with the
 latest value set clear of the line. Progress's big numbers count up as you arrive. Scrolling a screen past its big
 title brings in a compact blurred title bar, the sticky section switchers sit on a solid background, and the workout

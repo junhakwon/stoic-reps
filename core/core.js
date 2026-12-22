@@ -590,7 +590,7 @@ void main() {
   vCol = col;
   float fl = uFlash[r];   // a set just fired into this muscle: it flares, then settles
   col = mix(col, uHot, fl * .55); vA += fl * .55 * show;
-  float sz = 1.15 + dev * .6 + hot * .7 + wave * 1.6 + sel * .7 + spark * 1.2 + fl * 1.6;
+  float sz = 1.15 + dev * .6 + hot * .3 + wave * 1.6 + sel * .7 + spark * .8 + fl * 1.6;
   // the glow pass: the same points, larger and faint, added together into a soft luminous haze (crowded parts fainter)
   // rim light: points where the surface turns away from you glow, which outlines the body and each muscle
   vec3 nv = normalize(mat3(modelViewMatrix) * nd);
@@ -610,6 +610,9 @@ void main() {
   // curve and the body's volume read in 3D
   float cz = -(modelViewMatrix * vec4(0., 0., 0., 1.)).z, dz = clamp((cz + mv.z) / .16, -1., 1.);
   vA *= .78 + .42 * dz; sz *= .92 + .14 * dz;
+  // (a hot muscle's points are many and overlap: each is a little fainter so they add up to glowing ember, with the
+  // muscle's light and shadow still showing, rather than burning out to a flat white blob)
+  vA *= 1. - .32 * hot;
   vA *= 1. + .5 * max(bulge, 0.) - .15 * max(-bulge, 0.);
   // veins: faint, cooler threads on the skin
   if (aSkin > 2.5) { float face = smoothstep(-.05, .35, dot(nv, normalize(-mv.xyz)));
@@ -1011,6 +1014,19 @@ function moveFrame(now, dt) {
       add("root", [0, -.01 * sw, -.012 * sw]); add("at", [.006 * sw, .002 * br, 0]);
       add("armA", [.02 * br, 0, .015 * br]); add("armB", [.02 * br, 0, -.015 * br]);
     }
+    // glances: every few seconds the head turns to look somewhere else and holds there, as a person standing does, mostly
+    // to the sides, a little up or down, now and then back to the front; the turn leads and the chest follows a little later
+    const g = act.gaze || (act.gaze = { at: 0, tgt: [0, 0], cur: [0, 0], vel: [0, 0], ch: [0, 0] });
+    if (s > g.at) {
+      const front = Math.random() < .35;
+      g.tgt = front ? [0, 0] : [(Math.random() - .45) * .22, (Math.random() < .5 ? -1 : 1) * (.15 + Math.random() * .35)];
+      g.at = s + 2.2 + Math.random() * 3.2;
+    }
+    // (a critically damped spring: a quick turn that settles without a snap or a wobble)
+    const w = 9, h = Math.min(dt, .05);
+    for (let i = 0; i < 2; i++) { const a = w * w * (g.tgt[i] - g.cur[i]) - 2 * w * g.vel[i]; g.vel[i] += a * h; g.cur[i] += g.vel[i] * h;
+      g.ch[i] += (g.cur[i] - g.ch[i]) * Math.min(1, h * 1.8); }
+    if (q > 1e-4) { add("head", [g.cur[0], g.cur[1] * .85, -g.cur[1] * .06]); add("torso", [0, g.ch[1] * .18, 0]); }
   }
   // the hands never hang dead straight: the fingers and thumb keep a relaxed curl, and a move's grip closes them from there
   for (const k in RELAX) for (const sd of ["A", "B"]) { const r = sd === "A" ? RELAX[k] : [RELAX[k][0], -RELAX[k][1], -RELAX[k][2]], q = pose[k + sd] || [0, 0, 0]; pose[k + sd] = [r[0] + q[0], r[1] + q[1], r[2] + q[2]]; }
