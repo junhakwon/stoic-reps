@@ -736,6 +736,7 @@ function buildDust(n, ring) {
 
 // ---------- the scene ----------
 let floor, floorMat;
+let beginEl = null, beginAt = -9, beginTop = 0;
 // what casts a shadow on the floor: [bone, point at rest, size]
 const CASTERS = [["footA", [.13, .05, .05], .085], ["footB", [-.13, .05, .05], .085], ["handA", [.386, .84, .05], .055], ["handB", [-.386, .84, .05], .055], ["root", [0, .93, 0], .2], ["chest", [0, 1.32, 0], .19]];
 let gearFig, gearGlow, gearRanges, restAnchors, cine, cineMat, cineT = -1, glow, glowMat, R, scene, cam, fig, figMat, bgMat, dust, dustMat, group, anchors, figCount;
@@ -916,7 +917,13 @@ function frame(now) {
   // the camera frames the figure in the middle of the Core area as it scrolls; while logging, it frames the focused muscles
   // (on the bare Train screen the stage is the whole screen with Begin over its foot: the figure stands a little higher,
   // so its feet and the floor under them stay in view above the button)
-  const h = innerHeight, fr = document.documentElement.classList.contains("bare") ? .32 : .5, cy = rect ? rect.top + rect.height * fr : h * fr;
+  const h = innerHeight; let cy = rect ? rect.top + rect.height * .5 : h / 2;
+  if (document.documentElement.classList.contains("bare")) {
+    // stand the feet just above the Begin button (measured, since screen heights differ), keeping the head on screen
+    if (!beginEl || !beginEl.isConnected || t - beginAt > .5) { beginEl = document.querySelector(".core-begin"); beginAt = t; beginTop = beginEl && beginEl.offsetParent ? beginEl.getBoundingClientRect().top : 0; }
+    const px = h / 2 / Math.tan(cam.fov * Math.PI / 360) / view.dist, feet = CENTER_Y * px, head = (1.82 - CENTER_Y) * px;
+    if (beginTop > 0) cy = Math.max(head + 24, Math.min(h / 2, beginTop - 22 - feet));
+  }
   cam.position.set(0, 0, view.dist); cam.lookAt(0, 0, 0);
   if (focus) {
     cam.clearViewOffset(); cam.updateProjectionMatrix(); group.rotation.set(view.tilt, view.rot, 0); group.updateMatrixWorld();
