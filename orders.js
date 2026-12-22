@@ -74,7 +74,7 @@ function ordDone(reps) {
   const last = ord.i >= ord.q.length - 1;
   if (last) { ord.phase = "round"; ordDraw(); ordSay(ord.pr ? "New record. Round done." : "Round done."); return; }
   const sec = o.kind === "groove" ? 60 : S.settings.rest[o.kg > 0 ? "wt" : "bw"] || 90;
-  ord.phase = "rest"; ord.restEnd = Date.now() + sec * 1000;
+  ord.phase = "rest"; ord.restEnd = Date.now() + sec * 1000; ord.restSec = sec;
   clearInterval(ord.timer); ord.timer = setInterval(ordTick, 250);
   ordDraw(); const gs = typeof ghostSpoken === "function" ? ghostSpoken() : "";
   if (ord.pr) ordSay(`New record. ${gs}`); else ordSay(`${gs} Rest. Next, ${ordSpoken(ord.q[ord.i + 1]).replace(" Now.", "")}`);
@@ -83,6 +83,7 @@ function ordTick() {
   if (!ord || ord.phase !== "rest") return;
   const left = Math.max(0, Math.ceil((ord.restEnd - Date.now()) / 1000)), el = $("#ord-clock");
   if (el) el.textContent = left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : left;
+  const dr = $("#ord-drain"); if (dr) dr.style.transform = `scaleX(${Math.max(0, Math.min(1, (ord.restEnd - Date.now()) / 1000 / (ord.restSec || 90)))})`;   // the bar drains with the rest
   if (left === 3 || left === 2 || left === 1) { if (ord.beeped !== left) { ord.beeped = left; beep(1, 660); } }
   if (left <= 0) ordNext();
 }
@@ -128,10 +129,10 @@ function ordDraw() {
   if (ord.phase === "rest") {
     const n = ord.q[ord.i + 1], w = ordWhat(n), s = ord.logged;
     el.innerHTML = top + `<div class="ord-main ord-rest">${ord.pr ? `<p class="ord-pr">★ ${esc(ord.pr)}</p>` : ""}
-      ${typeof ghostResult === "function" ? ghostResult() : ""}<p class="ord-kick">Rest</p><div id="ord-clock" class="ord-clock" aria-live="off">…</div>
+      ${typeof ghostResult === "function" ? ghostResult() : ""}<p class="ord-kick">Rest</p><div id="ord-clock" class="ord-clock" aria-live="off">…</div><div class="ord-drain" aria-hidden="true"><i id="ord-drain"></i></div>
       <p class="ord-next">Next: <b>${esc(w.n)} ${esc(w.unit)}</b>${n.kind === "set" || n.kind === "groove" ? ` · ${esc(ordSub(n))}` : ""}</p></div>
       <div class="ord-fix"><span>Logged</span><button data-ord="fix" data-d="-1" aria-label="One fewer">−</button><b id="ord-did">${s.reps}</b><button data-ord="fix" data-d="1" aria-label="One more">+</button><span>${isHold(s.ex) ? "s" : EX[s.ex].one + (s.reps === 1 ? "" : "s")}</span></div>
-      <div class="ord-foot"><button class="ord-btn" data-ord="skip-rest">Go now ›</button></div>`;
+      <div class="ord-foot"><button class="ord-btn" data-ord="more-rest" aria-label="30 seconds more rest">+30 s</button><button class="ord-btn" data-ord="skip-rest">Go now ›</button></div>`;
     ordTick(); return;
   }
   if (ord.goFor !== o) { ord.goFor = o; ord.goAt = Date.now(); }   // when this order appeared (the ghost's start line)
@@ -158,6 +159,7 @@ document.addEventListener("click", e => {
   else if (a === "stop") ordStop();
   else if (a === "done") { const c = typeof cam !== "undefined" && cam && cam.c; if (c && c.n) camFinish(); else ordDone(); }
   else if (a === "skip-rest") ordNext();
+  else if (a === "more-rest" && ord && ord.phase === "rest") { ord.restEnd += 30000; ord.restSec = Math.max(ord.restSec || 90, (ord.restEnd - Date.now()) / 1000); ord.beeped = 0; ordTick(); }
   else if (a === "fix") ordFix(+b.dataset.d);
   else if (a === "another") ordAnother();
   else if (a === "skip") ordSkip();

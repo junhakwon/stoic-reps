@@ -1090,7 +1090,7 @@ html.core-log .core-begin, html.core-mode .core-stage.lensed .core-begin { opaci
 .ord-q { margin: 28px 0 0; font-size: 17px; line-height: 1.45; opacity: .78; font-style: italic; max-width: 32em; }
 .ord-q cite { display: block; margin-top: 8px; font-size: 13px; font-style: normal; opacity: .7; }
 .ord-rest { align-items: flex-start; }
-.ord-clock { font-size: clamp(120px, 44vw, 260px); font-weight: 900; line-height: .9; letter-spacing: -.05em; font-variant-numeric: tabular-nums; opacity: .92; margin: 6px 0 10px -4px; }
+.ord-clock { font-size: clamp(96px, 33vw, 230px); white-space: nowrap; font-weight: 900; line-height: .9; letter-spacing: -.05em; font-variant-numeric: tabular-nums; opacity: .92; margin: 6px 0 10px -4px; }
 .ord-next { font-size: 18px; margin: 0; opacity: .8; } .ord-next b { text-transform: uppercase; }
 .ord-pr { font-size: 16px; color: #ffd56b; font-weight: 700; margin: 0 0 14px; }
 .ord-fix { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 16px; font-size: 15px; opacity: .85; }

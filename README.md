@@ -23,6 +23,14 @@ above it on any screen height, with the head kept in view. A hot muscle's points
 they add up to glowing ember with its light and shadow showing instead of a flat white blob. Standing between moves,
 the figure glances about: every few seconds the head turns (on a critically damped spring, no snap) to look somewhere
 and holds there, and the chest follows a little later.
+
+Small things that add up: the rest clock in Begin's orders fits any screen, drains as a line under it and takes
++30 s; the screen stays on during any rest timer, and the screen lock is taken back when you return to the app (iOS
+drops it in the background); the automatic copy is written the moment the app goes to the background, and More →
+Backup says when the last one was made. Touching a line chart reads out the nearest point's date and value. Switching
+Progress sections from far down starts the new one at its top, and its numbers count up. The workout carousel takes
+the height of the card in view, number fields get a Done key, the tab and title bars no longer let text show through,
+and once the day's work is in, Begin reads "Done today".
 Charts draw a smooth line that never overshoots a point, a soft fill under it and a ringed latest point, with the
 latest value set clear of the line. Progress's big numbers count up as you arrive. Scrolling a screen past its big
 title brings in a compact blurred title bar, the sticky section switchers sit on a solid background, and the workout

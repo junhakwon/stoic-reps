@@ -2,7 +2,7 @@
 // opens at once whatever the network is doing. Bump VERSION when any file changes: the phone fetches this file afresh
 // whenever the app opens or comes back, sees the new VERSION, downloads the new set in the background, and the page
 // reloads into it when you're not in the middle of something (app.js).
-const VERSION = "stoicreps-83";
+const VERSION = "stoicreps-84";
 const MP_CACHE = "unbothered-mediapipe-0.10.21";   // not tied to VERSION
 const FILES = ["./", "index.html", "style.css", "app.js", "orders.js", "cam.js", "ghost.js", "core/reps.js", "quotes.js", "garmin.js", "wods.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png", "spidey.png", "widget/unbothered-widget.js", "looks.css", "core/model.js", "core/core.js", "core/dive.js", "core/sky.js", "core/moves.js", "core/sports.js", "core/gear.js", "vendor/three-core.min.js",

@@ -114,15 +114,27 @@ function loadOwn() {
 // More → Backup, under its own name: the log itself, its key and its shape are untouched.
 const BK_CACHE = "unbothered-backup", bkUrl = d => new URL("./__backup/" + d, location.href).href;
 let bkTimer = 0;
+let bkLast = null;   // the newest automatic copy's day (for More → Backup)
+async function backupWrite() {
+  bkTimer = 0;
+  try {
+    const c = await caches.open(BK_CACHE), d = dayKey(Date.now()); await c.put(bkUrl(d), new Response(JSON.stringify(S), { headers: { "content-type": "application/json" } }));
+    const ks = (await c.keys()).map(k => k.url).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 10))) await c.delete(k);
+    bkLast = { day: d, n: Math.min(10, ks.length) }; bkShow();
+  } catch (e) {}
+}
+// (written right away when the app goes to the background, so closing it just after a set doesn't miss the copy)
+addEventListener("pagehide", () => { if (bkTimer) { clearTimeout(bkTimer); backupWrite(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden && bkTimer) { clearTimeout(bkTimer); backupWrite(); } });
+function bkShow() {
+  const el = document.getElementById("bk-auto"); if (!el) return;
+  if (!bkLast) { if ("caches" in window && !DEMO) caches.open(BK_CACHE).then(c => c.keys()).then(ks => { const d = ks.map(k => k.url.split("/").pop()).sort().pop(); if (d) { bkLast = { day: d, n: ks.length }; bkShow(); } }).catch(() => {}); return; }
+  el.textContent = `Automatic copy on this phone: ${dayLabel(bkLast.day).toLowerCase()} (${bkLast.n} ${bkLast.n === 1 ? "day" : "days"} kept, up to 10). `;
+}
 function backupSoon() {
   if (DEMO || !("caches" in window)) return;
   clearTimeout(bkTimer);
-  bkTimer = setTimeout(async () => {
-    try {
-      const c = await caches.open(BK_CACHE); await c.put(bkUrl(dayKey(Date.now())), new Response(JSON.stringify(S), { headers: { "content-type": "application/json" } }));
-      const ks = (await c.keys()).map(k => k.url).sort(); for (const k of ks.slice(0, Math.max(0, ks.length - 10))) await c.delete(k);
-    } catch (e) {}
-  }, 2500);
+  bkTimer = setTimeout(backupWrite, 2500);
 }
 async function latestBackup() {
   try {
@@ -758,8 +770,8 @@ function unlockBeep() {   // iPhone only plays sound from a context first touche
   try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state !== "running") beepCtx.resume();
     const b = beepCtx.createBufferSource(); b.buffer = beepCtx.createBuffer(1, 1, 22050); b.connect(beepCtx.destination); b.start(0); } catch (e) {}   // a silent blip during the tap wakes iOS audio
 }
-function startRest(sec) { if (!(sec > 0)) return; rest = { end: Date.now() + sec * 1000 }; clearInterval(restT); restT = setInterval(tickRest, 250); tickRest(); }
-function stopRest() { rest = null; clearInterval(restT); $("#rest").hidden = true; }
+function startRest(sec) { if (!(sec > 0)) return; rest = { end: Date.now() + sec * 1000 }; clearInterval(restT); restT = setInterval(tickRest, 250); tickRest(); keepAwake(true); }   // the screen stays on while you rest
+function stopRest() { const was = !!rest; rest = null; clearInterval(restT); $("#rest").hidden = true; if (was && !(typeof ord !== "undefined" && ord) && !wodDay().wodRun) keepAwake(false); }
 function tickRest() {
   if (!rest) return;
   const left = Math.ceil((rest.end - Date.now()) / 1000);
@@ -935,6 +947,30 @@ function runsProgress() {
 let tab = "home", progEx = "pullup";
 const LOOKS = { void: { name: "Void", theme: "dark", color: "#050507" }, gotham: { name: "Gotham", theme: "dark", color: "#0b0822" }, marble: { name: "Marble", theme: "light", color: "#ece6da" }, classic: { name: "Classic", theme: null, color: "#111214" } };
 let chartSeq = 0, shownTab = null;
+// reading a chart: touch (or drag along) a line chart to see the date and value of the nearest point
+function chartRead(e) {
+  const svg = e.target.closest && e.target.closest("svg.chart[data-read]"); if (!svg) return;
+  let pts; try { pts = JSON.parse(svg.dataset.read); } catch (x) { return; } if (!pts.length) return;
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, vx = (e.clientX - r.left) / r.width * vb.width;
+  let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - vx) < Math.abs(best[0] - vx)) best = p;
+  let g = svg.querySelector(".chart-read"); if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("class", "chart-read"); svg.appendChild(g); }
+  const right = best[0] > vb.width * .6, tx = right ? best[0] - 10 : best[0] + 10, anc = right ? "end" : "start";
+  g.innerHTML = `<line x1="${best[0]}" x2="${best[0]}" y1="${svg.dataset.top}" y2="${svg.dataset.bot}" stroke="var(--text)" stroke-opacity=".35" stroke-dasharray="3 3"/>
+    <circle cx="${best[0]}" cy="${best[1]}" r="5.5" fill="var(--text)" stroke="var(--bg)" stroke-width="2"/>
+    <text x="${tx}" y="${Math.max(14, +svg.dataset.top + 10)}" font-size="13" font-weight="800" fill="var(--text)" text-anchor="${anc}" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(best[3])}</text>
+    <text x="${tx}" y="${Math.max(14, +svg.dataset.top + 10) + 15}" font-size="11" fill="var(--muted)" text-anchor="${anc}" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${esc(best[2])}</text>`;
+  clearTimeout(svg._rdT); svg._rdT = setTimeout(() => g.remove(), 2600);
+}
+addEventListener("pointerdown", chartRead, { passive: true });
+addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") chartRead(e); }, { passive: true });
+// the workout carousel takes the height of the card in view (a short WOD leaves no empty gap under it)
+function wcarFit(car) {
+  const i = Math.round(car.scrollLeft / Math.max(1, car.clientWidth - 30)), sl = car.children[Math.min(i, car.children.length - 1)];
+  if (sl) { const h = sl.offsetHeight; if (h && car.style.height !== h + "px") car.style.height = h + "px"; }
+}
+addEventListener("scroll", e => { const c = e.target; if (c.classList && c.classList.contains("wcar")) { clearTimeout(c._fitT); c._fitT = setTimeout(() => wcarFit(c), 60); } }, { capture: true, passive: true });
+// iOS's number keyboard gets a Done key
+function inputHints(root) { root.querySelectorAll('input[type=number]:not([enterkeyhint]), input[inputmode]:not([enterkeyhint])').forEach(i => i.setAttribute("enterkeyhint", "done")); }
 // the compact title bar: shows once the screen's big title has scrolled up under the status bar
 function topbarSync() {
   const h1 = tab !== "home" && document.querySelector("#view > h1"), on = !!h1 && h1.getBoundingClientRect().bottom < 8;
@@ -944,10 +980,10 @@ function topbarSync() {
 let topbarQ = false;
 addEventListener("scroll", () => { if (!topbarQ) { topbarQ = true; requestAnimationFrame(() => { topbarQ = false; topbarSync(); }); } }, { passive: true });
 // Progress's big numbers count up as you arrive (eased, in their own format: 2,502 · 74.9 · 61)
-function countUp(root) {
+function countUp(root, sel = ".ph-cell b, .stat b") {
   if (reduceMotion()) return;
-  root.querySelectorAll(".ph-cell b").forEach((b, k) => {
-    const txt = b.textContent, m = txt.match(/^([\d,]*\.?\d+)(.*)$/); if (!m) return;
+  root.querySelectorAll(sel).forEach((b, k) => {
+    const txt = b.textContent, m = txt.match(/^([\d,]*\.?\d+)(\D*)$/); if (!m) return;
     const target = parseFloat(m[1].replace(/,/g, "")), dec = (m[1].split(".")[1] || "").length, comma = m[1].includes(",");
     if (!(target > 0)) return;
     const fmt = v => (comma ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec)) + m[2];
@@ -972,6 +1008,7 @@ function render() {
   syncCore();
   if (tab === "progress" && shownTab !== "progress") countUp($("#view"));
   shownTab = tab; topbarSync();
+  document.querySelectorAll(".wcar").forEach(wcarFit); inputHints(document);
 }
 
 // ---------- Living Core (core/core.js): Train's home is a 3D figure of your training in deep space ----------
@@ -1036,7 +1073,7 @@ function coreHomeView() {
         <button class="core-lensbtn${lens ? " on" : ""}" data-act="core-lens" aria-pressed="${lens}">◎ Lens</button>
         <button class="core-skybtn" data-act="sky-open" aria-label="Your sky: every workout as a star">✦ Sky</button>
         <button class="core-weekbtn" data-act="replay" aria-label="Replay your week">▶ Week</button>
-        ${corePick || logDay ? "" : `<button class="core-begin" data-ord="begin">Begin<small>${esc(beginLine())}</small></button>`}
+        ${corePick || logDay ? "" : (bl => bl === "rest" ? `<button class="core-begin done" data-ord="begin">Done today<small>the work is in · rest and grow</small></button>` : `<button class="core-begin" data-ord="begin">Begin<small>${esc(bl)}</small></button>`)(beginLine())}
         <div class="core-pull" aria-hidden="true">✦ Let go to look up at your sky</div>
         <div id="core-lens" class="core-lens${lens ? "" : " off"}"></div>
         ${corePick ? corePickCard(corePick) : lens ? "" : `<p class="core-hint" aria-hidden="true">Drag to turn · pinch · tap a muscle</p>`}
@@ -2362,7 +2399,8 @@ function lineChart(points, opts = {}) {      // points: [{ x: label, y, tag }]
   const lastP = points[n - 1];
   // (the latest value sits on the side of its point the line doesn't come from)
   const below = n > 1 && Y[n - 2] < Y[n - 1] && Y[n - 1] + 22 < H - P.b + 6, ly = below ? Y[n - 1] + 21 : Math.max(12, Y[n - 1] - 13);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "chart")}">
+  const rd = esc(JSON.stringify(points.map((p, i) => [+X[i].toFixed(1), +Y[i].toFixed(1), String(p.x), String(p.tag || p.y)])));
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "chart")}" data-read="${rd}" data-top="${P.t}" data-bot="${(H - P.b).toFixed(1)}">
     <line x1="${P.l}" x2="${W - P.r}" y1="${y(hi)}" y2="${y(hi)}" stroke="var(--line)"/><line x1="${P.l}" x2="${W - P.r}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>
     <text x="2" y="${y(hi) + 4}" font-size="11" fill="var(--muted)">${hi}</text><text x="2" y="${y(lo) + 4}" font-size="11" fill="var(--muted)">${lo}</text>
     <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
@@ -2677,7 +2715,7 @@ function moreView() {
     <h3>Backup</h3><div class="card">
       <button class="big primary" data-act="backup">Back up now</button>
       <div class="inrow"><label>Remind me every</label><select data-backup-every aria-label="Backup reminder">${[[1, "day"], [3, "3 days"], [7, "week"], [14, "2 weeks"], [0, "never"]].map(([v, l]) => `<option value="${v}"${(st.backupEvery ?? 7) === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-      <p class="muted fnote">Last backup: ${st.lastBackup ? `${dayLabel(dayKey(st.lastBackup))} (${agoMin(st.lastBackup)})` : "never"}. Each backup is two files: <b>unbothered-….json</b> (everything, for Import) and <b>unbothered-activities-….csv</b> (laid out like Garmin Connect's activity export: runs, swims, games, WODs and each day's strength work). Save them to iCloud Drive or Files.</p>
+      <p class="muted fnote"><span id="bk-auto"></span>Last backup to Files: ${st.lastBackup ? `${dayLabel(dayKey(st.lastBackup))} (${agoMin(st.lastBackup)})` : "never"}. Each backup is two files: <b>unbothered-….json</b> (everything, for Import) and <b>unbothered-activities-….csv</b> (laid out like Garmin Connect's activity export: runs, swims, games, WODs and each day's strength work). Save them to iCloud Drive or Files.</p>
       <div class="btn2"><button class="big" data-act="export">JSON only</button><button class="big" data-act="import">Import…</button></div><input id="imp" type="file" accept="application/json,.json" hidden></div>
     <h3>Garmin</h3><div class="card">
       <div class="inrow"><label for="g-name">Shortcut name</label><input id="g-name" type="text" data-garmin-name value="${esc(garminName())}" style="width:58%"></div>
@@ -2746,7 +2784,11 @@ document.addEventListener("click", e => {
   if (!$("#pace").hidden) { paceClick(d); return; }   // the pacer covers the screen
   if (d.pace) { paceOpen(d.pace); return; }
   if (d.muscle) { historyList(d.muscle); return; }
-  if (d.ptab) { const was = seqIndex(); S.settings.progTab = d.ptab; save(); slideIn(seqIndex() >= was ? 1 : -1); render(); return; }
+  if (d.ptab) { const was = seqIndex(); S.settings.progTab = d.ptab; save(); slideIn(seqIndex() >= was ? 1 : -1);
+    // (switched from far down the page: the new section starts at its top, just under the switcher)
+    const pt = document.querySelector(".ptabs"), stuck = pt && pt.getBoundingClientRect().top < 120;
+    const mark = stuck ? document.querySelector(".ph-go") : null, y = mark ? mark.getBoundingClientRect().bottom + scrollY - 8 : 0;
+    render(); if (stuck && y) scrollTo({ top: y, behavior: "instant" }); countUp($("#view"), ".stat b"); return; }
   if (d.tab === "home" && tab === "home" && bareOpen && !logDay) { bareOpen = false; window.scrollTo(0, 0); syncCore(); haptic(); return; }   // Train again: back to just the Core
   if (d.tab) { const was = seqIndex(); tab = d.tab; slideIn(seqIndex() >= was ? 1 : -1); render(); window.scrollTo(0, 0); return; }
   if (d.fav !== undefined) { toggleFav(d.fav); if (tab === "more") render(); return; }
@@ -2907,6 +2949,8 @@ wodTicking();
 setTimeout(garminAuto, 700);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (garminPendingNow()) render(); else setTimeout(garminAuto, 700); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && wodDay().wodRun) { keepAwake(true); wodTick(); } });
+// (iOS drops the screen lock whenever the app goes to the background: take it back for orders and the rest timer too)
+document.addEventListener("visibilitychange", () => { if (document.hidden) { wodLock = null; return; } if ((typeof ord !== "undefined" && ord) || rest) { keepAwake(true); if (rest) tickRest(); } });
 // accessibility: tell screen readers which tab is current and which toggles are on; Escape closes an open sheet
 let a11yQueued = false;
 function syncA11y() {

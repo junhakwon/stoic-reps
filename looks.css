@@ -341,3 +341,20 @@ html.bare .topbar, html.core-log .topbar { display: none; }
 /* the next workout card fades out at the edge instead of being cut off */
 .wcar { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
 .chart { overflow: visible; }
+
+/* ---------- v84 ---------- */
+/* the rest drains as a thin line under the clock */
+.ord-drain { width: 100%; align-self: stretch; height: 4px; border-radius: 2px; background: rgba(244, 242, 234, .12); margin: 0 0 18px; overflow: hidden; max-width: 420px; }
+.ord-drain i { display: block; height: 100%; background: #f4f2ea; transform-origin: left; transition: transform .25s linear; }
+/* the tab bar sits on solid ground: what scrolls under it no longer shows through its labels */
+[data-look="void"] .tabs { background: linear-gradient(rgba(5, 5, 7, 0), var(--bg) 26%); padding-top: 22px; }
+.topbar { background: color-mix(in srgb, var(--bg) 90%, transparent); }
+/* "Done today" reads as finished, not as a call to start */
+.core-begin.done { background: rgba(244, 242, 234, .1); color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(244, 242, 234, .25); }
+.core-begin.done small { color: var(--muted); }
+/* the workout carousel takes the height of the card in view, not the tallest one */
+.wcar { align-items: flex-start; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
+/* reading a chart: a line and the value at your finger */
+.chart-read { pointer-events: none; }
+svg.chart { touch-action: pan-y; }
+html[data-look="void"].core-mode .tabs { background: linear-gradient(rgba(5, 5, 7, 0), rgba(5, 5, 7, .97) 30%); padding-top: 22px; }
