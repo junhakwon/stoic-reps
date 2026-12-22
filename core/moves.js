@@ -422,7 +422,7 @@ export const MOVES = [
   { name: "deadlift", spine: .08, stiff: true, face: 1.05, keys: deadliftKeys() },
   { name: "backsquat", spine: .1, stiff: true, face: .7, keys: backSquatKeys() },
   { name: "track", fist: .4, face: 1.15, keys: trackKeys() },
-  { name: "swimming", air: true, face: .6, dist: 6.2, keys: swimKeys() },
+  { name: "swimming", air: true, water: true, face: .6, dist: 6.2, keys: swimKeys() },
   { name: "javelin", face: 1.0, dist: 6, ...javelinMove() },
   { name: "boxing", props: ["gloves"], face: .3, keys: (() => { const k = [[0, R0]]; for (let i = 0; i < boxSeq.length; i += 2) k.push([boxSeq[i + 1] * 1.25, BOX[boxSeq[i]]]); k.push([7.9, R0]); return k; })() },
   { name: "soccer", face: .55, ...soccerMove() },
@@ -530,6 +530,11 @@ function ballAt(m, t) {
 const TAPS = [...Array(21)].map((_, k, a) => -2.4 + 4.8 * k / (a.length - 1)), TAPW = (() => { const w = TAPS.map(x => Math.exp(-x * x / 2)), s = w.reduce((a, b) => a + b); return w.map(x => x / s); })();
 const SIG_K = 1.3;   // overall width of the blur
 const SIGMA = { at: .1, root: .1, torso: .09, head: .08, thighA: .07, thighB: .07, shinA: .06, shinB: .06, armA: .065, armB: .065, foreA: .055, foreB: .055, prop: .05 };
+// (points that touch the ground first, each with how far its surface sits below it: heels and toes, the hands, knees,
+// elbows, the seat and the head)
+const GROUND_PTS = [["footA", HEEL.A, .015], ["footA", TOE.A, .015], ["footB", HEEL.B, .015], ["footB", TOE.B, .015],
+  ["handA", [.386, .80, .05], .03], ["handB", [-.386, .80, .05], .03], ["shinA", [.12, .485, .03], .055], ["shinB", [-.12, .485, .03], .055],
+  ["foreA", [.32, 1.15, 0], .045], ["foreB", [-.32, 1.15, 0], .045], ["root", [0, .86, -.05], .1], ["head", [0, 1.72, 0], .11]];
 export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
   const { T, ch } = compile(m), p = {}, end = T[T.length - 1];
   // (both ramps are smootherstep curves, so neither puts a kink into the motion where it starts or stops)
@@ -579,9 +584,17 @@ export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
     const K = .012, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
   }
+  // the ground for moves in the air (a handstand, a hang, a jump, the bike) and for any move a hand, knee or head would
+  // push into: whatever part is lowest never goes through the floor (moves on or in water skip it)
+  if (!m.water) {
+    const M = matrices(p); let low = 9;
+    for (const [b, v, r] of GROUND_PTS) { if (!m.air && /^foot/.test(b)) continue; const y = apply(M[BONE[b]], v)[1] - r; if (y < low) low = y; }
+    const K = .012, dip = -low, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
+    if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
+  }
   // planted feet stay put: a foot on the floor is pinned where it landed and the leg reaches for it
   // (not on skis, skates or a board, where a foot is meant to glide, nor in the air)
-  if (!m.air && !m.glide && !raw && edge > 0) { m._t = t; lockFeet(m, p, edge); feet(p, m, ss(Math.min(t, end - t) / .8)); }
+  if (!m.air && !m.glide && !raw && edge > 0) { m._t = t; lockFeet(m, p, edge); feet(p, m, ss(Math.min(t, end - t) / .8)); floorFeet(p); }
   if (m.aim) aimProp(m, t, p);
   if (m.tool) toolAt(m, p);
   if (!noBall) {
@@ -658,6 +671,25 @@ function track(W, P, t) {
   const n = P.n, x = t / P.dt, i = Math.max(0, Math.min(n - 2, Math.floor(x))), u = Math.max(0, Math.min(1, x - i));
   const p0 = W[Math.max(0, i - 1)], p1 = W[i], p2 = W[i + 1], p3 = W[Math.min(n - 1, i + 2)];
   return .5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+}
+// a planted foot never tips its toe or heel through the floor (where the ankle's range stops it lying flat, the foot
+// turns at the ankle until its lowest point rests on the floor): two Newton steps on the foot's pitch
+function floorFeet(p) {
+  for (const sd of ["A", "B"]) {
+    const n = "foot" + sd; if (!p[n]) continue;
+    let first = -1;
+    for (let it = 0; it < 2; it++) {
+      const ends = q => { const F = matrices(q)[BONE[n]]; return [apply(F, HEEL[sd])[1], apply(F, TOE[sd])[1]]; };
+      const e0 = ends(p), lo = e0[0] < e0[1] ? 0 : 1;
+      if (first >= 0 && lo !== first) break;   // (once the other end is the lower, the foot is as flat as it can go)
+      first = lo;
+      const need = Math.min(HEEL.A[1] - e0[lo], e0[1 - lo] - e0[lo]);   // (never past flat)
+      if (need <= .001) break;
+      const h = .02, d = (ends({ ...p, [n]: [p[n][0] + h, p[n][1], p[n][2]] })[lo] - e0[lo]) / h;
+      if (Math.abs(d) < .06) break;
+      p[n] = [p[n][0] + Math.max(-.3, Math.min(.3, need / d)), p[n][1], p[n][2]];
+    }
+  }
 }
 function lockFeet(m, p, edge) {
   const t = m._t, P = plants(m, t), M = matrices(p), R = M[BONE.root];

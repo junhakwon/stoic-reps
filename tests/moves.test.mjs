@@ -144,3 +144,15 @@ test("hurdles: the legs clear every barrier", async () => {
   }
   assert.ok(worst > .03, `closest leg point ${worst.toFixed(3)} m over the bar`);
 });
+
+test("nothing sinks into the floor (water sports aside)", async () => {
+  const M = await import("../core/moves.js");
+  const P = [["footA", M.HEEL.A, .015], ["footA", M.TOE.A, .015], ["footB", M.HEEL.B, .015], ["footB", M.TOE.B, .015], ["handA", [.386, .80, .05], .04], ["handB", [-.386, .80, .05], .04],
+    ["shinA", [.12, .485, 0], .06], ["shinB", [-.12, .485, 0], .06], ["head", [0, 1.75, 0], .1]];
+  for (const m of M.MOVES) {
+    if (m.water) continue;
+    const D = M.duration(m); let worst = 9, wt = 0;
+    for (let t = 0; t < D; t += 1 / 30) { const W = M.matrices(M.poseAt(m, t)); for (const [b, v, r] of P) { const y = M.apply(W[M.BONE[b]], v)[1] - r; if (y < worst) { worst = y; wt = t; } } }
+    assert.ok(worst > -.03, `${m.name}: ${(worst * 100).toFixed(1)} cm into the floor at ${wt.toFixed(2)} s`);
+  }
+});

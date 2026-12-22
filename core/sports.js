@@ -348,7 +348,7 @@ export function sportMoves(h) {
     const keys = [[0, R0], [1.2, P(SEAT, sym({ arm: [-1.2, 0, .3], fore: [-.8, 0, 0] }), { torso: [.15, 0, 0] })], [1.7, catchA]]; let t = 1.7;
     for (let i = 0; i < 4; i++) { keys.push([t + .4, pullA], [t + .7, catchB], [t + 1.1, pullB], [t + 1.4, catchA]); t += 1.4; }
     keys.push([t + .6, P(SEAT, sym({ arm: [-1.2, 0, .3], fore: [-.8, 0, 0] }), { torso: [.15, 0, 0] })], [t + 2.0, R0]);
-    out.push({ name: "kayaking", air: true, props: ["kayak", "kpaddle"], tool: {}, face: .25, dist: 5.6, keys });
+    out.push({ name: "kayaking", air: true, water: true, props: ["kayak", "kpaddle"], tool: {}, face: .25, dist: 5.6, keys });
   }
 
   // ---------- speed skating: the low crouch, long side pushes, one arm swinging ----------
@@ -542,7 +542,7 @@ export function sportMoves(h) {
     const UPR = P(sym({ arm: [-.3, 0, .2] }), { root: [2 * PR, 0, 0], at: [0, -2.6, .4] });
     const keys = [[0, R0], [1.0, P(STAND, { "~board": 1, "~pool": 1 })], [1.7, STAND], [2.1, HURDLE], [2.5, PRESS], [2.75, TAKE], [3.1, PIKE], [3.45, OPEN], [3.75, ENTRY], [4.0, DOWN], [4.7, UPR],
       [6.0, P(STAND, { root: [2 * PR, 0, 0], at: [0, 0, -.2], "~board": 1, "~pool": 1 })], [7.0, { root: [2 * PR, 0, 0], "~board": 0, "~pool": 0 }]];
-    out.push({ name: "diving", air: true, face: 1.3, dist: 6.2, keys });
+    out.push({ name: "diving", air: true, water: true, face: 1.3, dist: 6.2, keys });
   }
 
   // ---------- gymnastics: a cartwheel one way and back the other ----------
