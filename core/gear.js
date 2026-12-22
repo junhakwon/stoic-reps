@@ -202,9 +202,10 @@ export function sportGear(g) {
   parts.push({ rect: [0, .004, 2.3], R: [1.4, 1.2], n: 2200, tint: 12, alpha: .4, prop: "sand", bn: "world" }, { rect: [0, .006, .22], R: [.6, .1], n: 200, tint: 3, prop: "sand", bn: "world" });
   // a hurdle (round the ball bone, which slides it toward the runner): striped top bar, uprights, feet
   { const o = { prop: "hurdle", bn: "ball" };
-    parts.push({ rect: [0, .96, 0], R: [.6, .035], plane: "xy", n: 360, tint: 3, ...o });
-    for (const x of [-.4, 0, .4]) parts.push({ rect: [x, .96, -.002], R: [.1, .036], plane: "xy", n: 60, tint: 9, ...o });
-    for (const x of [-.6, .6]) parts.push({ a: [x, 0, 0], b: [x, .99, 0], r1: .015, r2: .015, n: 110, tint: 4, ...o }, { a: [x, .015, .05], b: [x, .015, -.7], r1: .015, r2: .015, n: 70, tint: 4, ...o }); }
+    // (84 cm, the women's 100 m hurdle: below the figure's hips, as a real barrier is for the one running it)
+    parts.push({ rect: [0, .805, 0], R: [.6, .035], plane: "xy", n: 360, tint: 3, ...o });
+    for (const x of [-.4, 0, .4]) parts.push({ rect: [x, .805, -.002], R: [.1, .036], plane: "xy", n: 60, tint: 9, ...o });
+    for (const x of [-.6, .6]) parts.push({ a: [x, 0, 0], b: [x, .835, 0], r1: .015, r2: .015, n: 110, tint: 4, ...o }, { a: [x, .015, .05], b: [x, .015, -.7], r1: .015, r2: .015, n: 70, tint: 4, ...o }); }
   // a flying disc: 175 g, 27 cm, its domed top and rolled rim
   { const o = { prop: "frisbee", bn: "ball" };
     parts.push({ e: [0, .006, 0], r: [.135, .02, .135], n: 520, tint: 3, ...o }, { ring: [0, 0, 0], R: [.137, .137], plane: "xz", n: 160, tint: 3, ...o }); }

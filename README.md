@@ -30,7 +30,9 @@ drops it in the background); the automatic copy is written the moment the app go
 Backup says when the last one was made. Touching a line chart reads out the nearest point's date and value. Switching
 Progress sections from far down starts the new one at its top, and its numbers count up. The workout carousel takes
 the height of the card in view, number fields get a Done key, the tab and title bars no longer let text show through,
-and once the day's work is in, Begin reads "Done today".
+and once the day's work is in, Begin reads "Done today". In the hurdles the figure clears each barrier (84 cm, the women's
+100 m hurdle): the hips lift well clear and the flight pose is held for the whole time the barrier passes under, from
+the lead foot to the trail knee; a check in tests/moves.test.mjs keeps every part of the legs above the bar.
 Charts draw a smooth line that never overshoots a point, a soft fill under it and a ringed latest point, with the
 latest value set clear of the line. Progress's big numbers count up as you arrive. Scrolling a screen past its big
 title brings in a compact blurred title bar, the sticky section switchers sit on a solid background, and the workout

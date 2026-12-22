@@ -127,3 +127,20 @@ test("hands: a fist round the bat, the javelin hand opens as it lets go, relaxed
   assert.ok(poseAt(jav, 4.3).fingA[2] < -1 && Math.abs(poseAt(jav, 4.8).fingA[2]) < .05);
   assert.ok(Math.abs(poseAt(find("squat"), 0).fingA[2]) < 1e-9);   // (the relaxed curl itself is the figure's, added on top)
 });
+
+test("hurdles: the legs clear every barrier", async () => {
+  const M = await import("../core/moves.js");
+  const m = M.MOVES.find(x => x.name === "hurdles"), D = M.duration(m), BAR = .84;
+  const segs = [["thighA", [.1, .9, 0], [.12, .485, 0]], ["thighB", [-.1, .9, 0], [-.12, .485, 0]], ["shinA", [.12, .485, 0], [.125, .085, -.01]], ["shinB", [-.12, .485, 0], [-.125, .085, -.01]],
+    ["footA", [.125, .06, -.05], [.135, .03, .15]], ["footB", [-.125, .06, -.05], [-.135, .03, .15]]];
+  let worst = 9;
+  for (let t = 0; t < D; t += 1 / 120) {
+    const W = M.matrices(M.poseAt(m, t)), ball = M.apply(W[M.BONE.ball], [0, 0, 0]);
+    if (Math.abs(ball[2]) > 1.2) continue;
+    for (const [b, a, c] of segs) for (let k = 0; k <= 8; k++) {
+      const v = M.apply(W[M.BONE[b]], a.map((x, i) => x + (c[i] - x) * k / 8));
+      if (Math.abs(v[2] - ball[2]) < .04 && Math.abs(v[0] - ball[0]) < .6) worst = Math.min(worst, v[1] - .045 - (ball[1] + BAR));
+    }
+  }
+  assert.ok(worst > .03, `closest leg point ${worst.toFixed(3)} m over the bar`);
+});

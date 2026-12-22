@@ -678,12 +678,16 @@ export function sportMoves(h) {
   {
     const OVER = lean(P({ thighA: [-1.65, 0, 0], shinA: [.15, 0, 0], thighB: B([.15, .3, 1.05]), shinB: B([1.85, 0, 0]), at: [0, .22, 0], torso: [.55, .15, 0], head: [-.45, 0, 0],
       armB: B([-1.6, 0, .15]), foreB: B([-.15, 0, 0]), armA: [.45, 0, .35], foreA: [-1.2, 0, 0] }), 0);
+    // (in the air the hips are lifted well clear and the pose is held while the barrier passes under: the lead foot
+    // meets it first, the trail knee last, so the whole crossing, not just its middle, has to be over the bar)
+    OVER.at = [0, .3, 0];
     const SNAP = P(OVER, { thighA: [-.6, 0, 0], shinA: [.3, 0, 0], thighB: B([-.6, .2, .7]), shinB: B([1.9, 0, 0]), at: [0, .1, 0], torso: [.35, 0, 0] });
     const keys = [[0, R0], [1.0, P(lean(RUN_A, .3), { "~hurdle": 1 })]], hops = [];
     let t = 1.2, i = 0;
     for (let k = 0; k < 4; k++) {
       for (let s2 = 0; s2 < 3; s2++, i++) { keys.push([t, lean(stride(i), .15)], [t + .13, lean(mid(i), .15)]); t += .26; }
-      keys.push([t + .05, P(OVER, {})], [t + .3, SNAP]); hops.push([t - .55, [0, 0, 3.2], t + .55, [0, 0, -3.2], 0]); t += .45; i = 0;
+      const tc = t + .25;   // the barrier is under the hips
+      keys.push([t + .02, P(OVER, {})], [t + .42, P(OVER, {})], [t + .66, SNAP]); hops.push([tc - .55, [0, 0, 3.2], tc + .55, [0, 0, -3.2], 0]); t += .72; i = 0;
     }
     keys.push([t + .3, lean(stride(1), .1)], [t + .8, P(sym({ thigh: [-.2, 0, 0], shin: [.35, 0, 0], arm: [-.2, 0, .1], fore: [-.8, 0, 0] }), { torso: [.15, 0, 0], at: [0, -.03, 0], "~hurdle": 0 })], [t + 1.8, R0]);
     out.push({ name: "hurdles", fist: .4, face: 1.2, keys, hops: [[0, [0, 0, 3.2], 1.0, [0, 0, 3.2], 0], ...hops] });
