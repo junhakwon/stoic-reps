@@ -161,9 +161,17 @@ test("skateboarding: the rider stands on the deck, and the pushing foot reaches 
   const M = await import("../core/moves.js");
   const m = M.MOVES.find(x => x.name === "skateboarding");
   const sole = (W, s) => { const F = W[M.BONE["foot" + s]]; return Math.min(M.apply(F, M.HEEL[s])[1], M.apply(F, M.TOE[s])[1]) - M.HEEL.A[1]; };
-  for (let t = 2.8; t < 3.6; t += .1) { const W = M.matrices(M.poseAt(m, t)); for (const s of ["A", "B"]) assert.ok(Math.abs(sole(W, s) - m.deck.h) < .02, `foot ${s} at ${t.toFixed(1)}: ${sole(W, s).toFixed(3)}`); }
-  let low = 9; for (let t = 1.3; t < 2.4; t += .02) low = Math.min(low, sole(M.matrices(M.poseAt(m, t)), "B"));
-  assert.ok(low < .02, `the push never reaches the ground (${low.toFixed(3)})`);
+  // riding (after the pushes, before the ollie's crouch): both feet on the deck
+  for (let t = 5.3; t < 6.0; t += .1) { const W = M.matrices(M.poseAt(m, t)); for (const s of ["A", "B"]) assert.ok(Math.abs(sole(W, s) - m.deck.h) < .02, `foot ${s} at ${t.toFixed(1)}: ${sole(W, s).toFixed(3)}`); }
+  // each of the three pushes puts the back foot down on the ground beside the board
+  for (const [t0, t1] of [[2.0, 2.7], [3.0, 3.7], [4.0, 4.7]]) { let low = 9; for (let t = t0; t < t1; t += .02) low = Math.min(low, sole(M.matrices(M.poseAt(m, t)), "B")); assert.ok(low < .02, `the push at ${t0} never reaches the ground (${low.toFixed(3)})`); }
+  // the board stays under the rider all the way through, the ollie included: the front foot over the front truck, the
+  // back foot within the deck's length, and in the air both feet within a few centimetres of the deck
+  for (let t = 1.0; t < M.duration(m) - 1.0; t += .05) {
+    const p = M.poseAt(m, t), W = M.matrices(p), b = p.ballAt, mid = s => { const F = W[M.BONE["foot" + s]], h = M.apply(F, M.HEEL[s]), q = M.apply(F, M.TOE[s]); return [(h[0] + q[0]) / 2 - b[0], (h[2] + q[2]) / 2 - b[2]]; };
+    const A = mid("A"); assert.ok(Math.abs(A[0] - m.deck.follow.front) < .02 && Math.abs(A[1]) < .02, `front foot off the front truck at ${t.toFixed(2)}`);
+    if (t > 7.15 && t < 7.35) for (const s of ["A", "B"]) { const top = b[1] + m.deck.h; assert.ok(sole(W, s) - top < .06 && sole(W, s) - top > -.03, `foot ${s} off the deck in the air at ${t.toFixed(2)}: ${(sole(W, s) - top).toFixed(3)}`); }
+  }
 });
 test("the barbell runs from hand to hand", async () => {
   const M = await import("../core/moves.js");

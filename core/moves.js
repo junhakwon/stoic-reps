@@ -596,19 +596,34 @@ export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
   // standing on a board (m.deck: the deck's top above the board's origin and its half length and width): a foot over
   // the deck stands on it, so the body rises by the deck's height, and a foot off it (the pushing foot) still reaches
   // the ground. How "over" a foot is fades across the deck's edge, so stepping on and off doesn't jolt
+  let deckB = null;
   if (m.deck && !noBall) {
-    const D = m.deck, b = ballAt(m, t) || [0, 0, 0], top = b[1] + D.h, M = matrices(p), R = M[BONE.root];
+    const D = m.deck, b = deckB = D.follow ? boardAt(m, t, p) : ballAt(m, t) || [0, 0, 0], top = b[1] + D.h, M = matrices(p), R = M[BONE.root];
     const F = ["A", "B"].map(sd => {
       const Fm = M[BONE["foot" + sd]], h = apply(Fm, HEEL[sd]), q = apply(Fm, TOE[sd]), cx = (h[0] + q[0]) / 2 - b[0], cz = (h[2] + q[2]) / 2 - b[2];
       const w = sm((D.x - Math.abs(cx)) / .05) * sm((D.z - Math.abs(cz)) / .05);
       return { sd, w, d: top - (Math.min(h[1], q[1]) - HEEL.A[1]) };
     });
-    const need = edge * Math.max(0, ...F.map(f => f.w * f.d));   // (none at the move's ends, which start and end at rest)
-    if (need > 1e-4) {
+    let need = Math.max(0, ...F.map(f => f.w * f.d));
+    // (a board that follows the rider: while the back foot is off the deck, pushing, the body settles, down as well as
+    // up, until the front foot stands on the deck, and the pushing knee bends to keep its foot on the ground)
+    if (D.follow) need += (F[0].d - need) * (1 - F[1].w);
+    need *= edge;   // (none at the move's ends, which start and end at rest)
+    if (Math.abs(need) > 1e-4) {
       const keep = {}; for (const f of F) if (f.w < .999) keep[f.sd] = { an: ankleOf(R, f.sd, p["thigh" + f.sd] || [0, 0, 0], p["shin" + f.sd] || [0, 0, 0]), w: f.w };
       const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + need, a[2]];
       const R2 = matrices(p)[BONE.root];
-      for (const sd in keep) { const { an, w } = keep[sd]; reachAnkle(p, R2, sd, [an[0], Math.max(an[1] + need * w, BONES[FOOT_ROW[sd]].at[1] - .01), an[2]]); }
+      for (const sd in keep) { const { an, w } = keep[sd]; reachAnkle(p, R2, sd, [an[0], Math.max(an[1] + need * (D.follow ? 1 : w), BONES[FOOT_ROW[sd]].at[1]), an[2]]); }
+      // (with a board that follows, a foot off the deck moves with the body, as posed, but never goes through the floor:
+      // the push poses reach it down onto the ground, the recovery lifts it clear)
+      // (the ankles again, for the legs as they now are: a foot that reached the ground sets down flat on it. A foot on
+      // the deck keeps the angle it had, flat on the deck, which would otherwise read as raised off the floor. Blended by
+      // how far over the deck each foot is, and done on every frame, so nothing switches between one frame and the next)
+      if (D.follow) {
+        const was = { A: p.footA.slice(), B: p.footB.slice() };
+        feet(p, m, ss(Math.min(t, end - t) / .8));
+        for (const f of F) p["foot" + f.sd] = p["foot" + f.sd].map((v, c) => v + (was[f.sd][c] - v) * f.w);
+      }
     }
   }
   // planted feet stay put: a foot on the floor is pinned where it landed and the leg reaches for it
@@ -618,7 +633,7 @@ export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
   if (m.tool) toolAt(m, p);
   if (!noBall) {
     // the ball: on its hops, riding a hand while held, then thrown (a throw takes over from its release on)
-    const b = ballAt(m, t); if (b) p.ballAt = b;
+    const b = deckB || ballAt(m, t); if (b) p.ballAt = b;
     if (m._spin) { const S = m._spin, i = seg(S[0].t, t); p.ball = S.map(c => herm(c.t, c.v, c.d, i, Math.max(c.t[0], Math.min(c.t[c.t.length - 1], t)))); }
     if (m.hold) for (const [t0, t1, bone, pt, off] of m.hold) if (t >= t0 && t <= t1) p.ballAt = add(apply(matrices(p)[BONE[bone]], pt), off || [0, 0, 0]);
     if (m.throw && (!(m.hops || m.hold) || t >= m.throw.t0)) { const f = throwAt(m, t); p.ballAt = f.pos; if (!m._spin || m.throw.spin != null) p.ball = f.rot; }
@@ -741,6 +756,19 @@ function lockFeet(m, p, edge) {
     q = [th[0] + (q[0] - th[0]) * give, th[2] + (q[1] - th[2]) * give, sh[0] + (q[2] - sh[0]) * give];
     p["thigh" + sd] = [q[0], th[1], q[1]]; p["shin" + sd] = [q[2], sh[1], sh[2]];
   }
+}
+// a board that stays under the rider (m.deck.follow): along the floor it keeps the front foot (A) over its front
+// truck, follow.front ahead of the deck's centre; its height keeps the deck just under the lower foot (so it stays on
+// the ground while the other foot pushes off it, and in an ollie it rises with both feet), never lower than the floor, nor so low that a tail tipped down by the pop
+// (the board's turn about z, m.ballSpin) would go through it. Worked out from the pose before the body is set on it.
+function boardAt(m, t, p) {
+  const D = m.deck, M = matrices(p), mid = sd => { const F = M[BONE["foot" + sd]], h = apply(F, HEEL[sd]), q = apply(F, TOE[sd]);
+    return [(h[0] + q[0]) / 2, Math.min(h[1], q[1]) - HEEL.A[1], (h[2] + q[2]) / 2]; };
+  const a = mid("A"), b = mid("B"), x = a[0] - D.follow.front, z = a[2], k0 = .01;
+  const sole = (a[1] + b[1] - Math.sqrt((a[1] - b[1]) ** 2 + k0 * k0)) / 2;   // (a soft minimum, so the hand-over doesn't jolt)
+  let tilt = 0; if (m._spin) { const S = m._spin[2], i = seg(S.t, t); tilt = Math.abs(herm(S.t, S.v, S.d, i, Math.max(S.t[0], Math.min(S.t[S.t.length - 1], t)))); }
+  const clear = D.tail * Math.sin(tilt), y = sole - D.h, k = .015;
+  return [x, (clear + y + Math.sqrt((clear - y) ** 2 + k * k)) / 2 - k / 2, z];
 }
 // the leg reaches for an ankle position: damped Gauss-Newton on the hip's swing (forward, sideways) and the knee
 function reachAnkle(p, R, sd, goal) {

@@ -322,21 +322,43 @@ export function sportMoves(h) {
     out.push({ name: "surfing", glide: true, props: ["surf"], face: .1, keys });
   }
 
-  // ---------- skateboarding: two pushes, then an ollie ----------
+  // ---------- skateboarding: stepping on, three pushes, riding, then an ollie ----------
+  // Regular stance: the board runs along x, the front foot (A) over the front truck, the back foot (B) at the tail. The
+  // board follows the feet (moves.js boardAt), and every pose on it is set so the front foot stays on one spot, so the
+  // board stays put under the rider while the body turns and the back foot pushes.
   {
-    const ON = { thighA: [-.05, 0, .17], shinA: [.15, 0, 0], at: [0, .02, 0] };   // (the front foot over the front truck)
-    const PUSH1 = P(ON, { thighA: [-.6, 0, .15], shinA: [1.2, 0, 0], thighB: B([-.62, 0, -.05]), shinB: B([.5, 0, 0]), at: [.05, -.08, 0], torso: [.25, .9, 0], head: [-.1, -.9, 0], armA: [-.3, 0, .45], armB: B([-.2, 0, .45]) });
-    const PUSH2 = P(PUSH1, { thighB: B([.55, 0, -.05]), shinB: B([.25, 0, 0]) });
-    const RIDE = P({ thighA: [-.2, 0, .32], shinA: [.4, 0, 0], thighB: B([-.2, 0, .32]), shinB: B([.4, 0, 0]) }, { at: [0, -.01, 0], torso: [.2, .85, 0], head: [-.1, -.9, 0], armA: [-.3, 0, .5], foreA: [-.4, 0, 0], armB: B([-.3, 0, .5]), foreB: B([-.4, 0, 0]) });
-    const CROUCH = P(RIDE, { thighA: [-.85, 0, .3], shinA: [1.4, 0, 0], thighB: B([-.85, 0, .3]), shinB: B([1.4, 0, 0]), at: [0, -.3, 0], torso: [.5, .85, 0], armA: [.3, 0, .4], armB: B([.3, 0, .4]) });
-    const POP = P(RIDE, { thighA: [-1.0, 0, .3], shinA: [1.6, 0, 0], thighB: B([-.5, 0, .3]), shinB: B([1.2, 0, 0]), at: [0, .3, 0], torso: [.35, .85, 0], armA: [-1.0, 0, .6], foreA: [-.4, 0, 0], armB: B([-.8, 0, .6]) });
-    const AIR = P(POP, { thighA: [-1.1, 0, .3], shinA: [1.9, 0, 0], thighB: B([-1.1, 0, .3]), shinB: B([1.9, 0, 0]), at: [0, .42, 0] });
-    const LAND = P(CROUCH, { at: [0, -.22, 0] });
-    const to = 4.9;
-    const keys = [[0, R0], [.9, ON], [1.3, PUSH1], [1.65, PUSH2], [2.0, PUSH1], [2.35, PUSH2], [2.7, RIDE], [3.6, RIDE], [4.3, CROUCH], [4.55, CROUCH], [to, POP], [to + .22, AIR], [to + .45, P(RIDE, { at: [0, .05, 0] })], [to + .62, LAND], [to + 1.4, RIDE], [to + 2.6, R0]];
-    const deck = [0, 0, .07];   // (under the feet: the stance stands a little forward of the hips)
-    out.push({ name: "skateboarding", glide: true, props: ["skate"], face: .2, deck: { h: .115, x: .42, z: .15 }, keys,
-      hops: [[0, deck, to - .05, deck, 0], [to - .05, deck, to + .45, deck, .38]], ballSpin: [[0, [0, 0, 0]], [to - .05, [0, 0, 0]], [to + .05, [0, 0, .35]], [to + .3, [0, 0, -.05]], [to + .45, [0, 0, 0]]] });
+    const FRONT = [.24, .05];
+    const footMid = (pose, sd) => { const M = matrices(enrich({ ...pose }, {}, 0)), F = M[BONE["foot" + sd]], h = apply(F, HEEL[sd]), q = apply(F, TOE[sd]); return [(h[0] + q[0]) / 2, (h[2] + q[2]) / 2]; };
+    const plant = pose => { const [fx, fz] = footMid(pose, "A"), a = pose.at || [0, 0, 0]; return P(pose, { at: [a[0] + FRONT[0] - fx, a[1], a[2] + FRONT[1] - fz] }); };
+    // riding: hips square to the toe side, feet about shoulder width over the trucks, knees soft, shoulders opened a
+    // little toward the nose and the eyes looking ahead down the board; arms loose and out for balance
+    const RIDE = plant(P(sym({ thigh: [-.18, 0, .19], shin: [.38, 0, 0] }), { at: [0, -.02, 0], torso: [.15, .55, 0], head: [-.3, .7, 0],
+      armA: [-.25, 0, .55], foreA: [-.35, 0, 0], armB: B([-.15, 0, .5]), foreB: B([-.4, 0, 0]) }));
+    const ON = plant(P(R0, { thighA: [-.05, 0, .14], shinA: [.15, 0, 0], torso: [.1, .3, 0], head: [-.2, .4, 0] }));   // the front foot steps onto the board
+    // pushing: the body turns to face the way the board goes (root about y), the front leg on the board bends, and the
+    // back foot reaches down beside the board, sweeps back along it, then lifts and comes forward for the next push
+    // (set low: the floor only ever lifts the body, so it's the pushing foot that sets how high the hips ride, and the
+    // front shin stays within the ankle's bend so the front foot sits flat on the deck)
+    const turned = o => plant(P({ root: [0, 1.45, 0], at: [0, -.3, 0], thighA: [-.9, 0, -.05], shinA: [1.45, 0, 0], torso: [.4, 0, 0], head: [-.2, 0, 0],
+      armA: [.2, 0, .18], foreA: [-.45, 0, 0], armB: B([-.3, 0, .18]), foreB: B([-.5, 0, 0]) }, o));
+    const PLANT = turned({ thighB: B([-.25, 0, .26]), shinB: B([.12, 0, 0]), armA: [-.3, 0, .18], armB: B([.25, 0, .18]) });
+    const SWEEP = turned({ thighB: B([.3, 0, .24]), shinB: B([.04, 0, 0]) });
+    const LIFT = turned({ thighB: B([-.2, 0, .22]), shinB: B([1.65, 0, 0]) });
+    // the ollie: crouch, the back foot snaps the tail down while the front knee comes up (the board's nose rises),
+    // the front foot levels it at the top with both knees tucked, and the landing soaks up through the knees
+    const CROUCH = plant(P(RIDE, sym({ thigh: [-.85, 0, .19], shin: [1.45, 0, 0] }), { at: [0, -.3, 0], torso: [.45, .55, 0], armA: [.25, 0, .45], armB: B([.3, 0, .4]) }));
+    const POP = plant(P(RIDE, { thighA: [-1.05, 0, .17], shinA: [1.65, 0, 0], thighB: B([-.3, 0, .2]), shinB: B([.45, 0, 0]), at: [0, -.06, 0], torso: [.3, .55, 0],
+      armA: [-1.0, 0, .6], foreA: [-.4, 0, 0], armB: B([-.8, 0, .6]), foreB: B([-.4, 0, 0]) }));
+    const AIR = plant(P(POP, sym({ thigh: [-1.05, 0, .19], shin: [1.85, 0, 0] }), { thighA: [-.9, 0, .17], shinA: [1.55, 0, 0], at: [0, .42, 0] }));
+    const LEVEL = plant(P(RIDE, sym({ thigh: [-.5, 0, .19], shin: [.95, 0, 0] }), { at: [0, .08, 0], armA: [-.6, 0, .6], armB: B([-.5, 0, .6]) }));
+    const LAND = plant(P(CROUCH, { at: [0, -.24, 0] }));
+    const keys = [[0, R0], [.9, ON], [1.5, RIDE], [2.1, PLANT]]; let t = 2.1;
+    for (let i = 0; i < 3; i++) { keys.push([t + .4, SWEEP], [t + .7, LIFT], [t + 1.0, i < 2 ? PLANT : RIDE]); t += 1.0; }
+    const to = t + 1.9;
+    keys.push([t + .9, RIDE], [to - .6, CROUCH], [to - .35, CROUCH], [to, POP], [to + .2, AIR], [to + .42, LEVEL], [to + .62, LAND], [to + 1.4, RIDE], [to + 2.6, R0]);
+    out.push({ name: "skateboarding", glide: true, props: ["skate"], face: .2, keys,
+      deck: { h: .115, x: .42, z: .15, tail: .43, follow: { front: .2 } },
+      ballSpin: [[0, [0, 0, 0]], [to - .08, [0, 0, 0]], [to + .04, [0, 0, .34]], [to + .2, [0, 0, .05]], [to + .42, [0, 0, 0]]] });
   }
 
   // ---------- kayaking: paddling, a stroke each side, the trunk turning to drive it ----------
