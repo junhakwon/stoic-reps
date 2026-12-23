@@ -35,7 +35,10 @@ and once the day's work is in, Begin reads "Done today". In the hurdles the figu
 the lead foot to the trail knee; a check in tests/moves.test.mjs keeps every part of the legs above the bar. Nothing goes through the floor either: moves in
 the air (a handstand, a hang, a jump, the bike) now keep to the ground rule too, which also watches the hands, knees,
 elbows, seat and head and lifts the whole body by the overlap; a planted foot that the ankle's range would tip toe- or
-heel-first into the floor turns at the ankle until it rests on it. Only diving, swimming and kayaking (in water) skip it.
+heel-first into the floor turns at the ankle until it rests on it. Only diving, swimming and kayaking (in water) skip it. The deadlift's and the clean's barbell runs from hand to
+hand (it is set each frame from both grips, centred between them), so it sits in both palms however the arms move.
+On the skateboard the rider stands on the deck (11.5 cm up): a foot over the deck is held on it and the body rises
+to match, while the pushing foot steps onto the ground in front of the board and pushes behind it.
 Charts draw a smooth line that never overshoots a point, a soft fill under it and a ringed latest point, with the
 latest value set clear of the line. Progress's big numbers count up as you arrive. Scrolling a screen past its big
 title brings in a compact blurred title bar, the sticky section switchers sit on a solid background, and the workout

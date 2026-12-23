@@ -419,7 +419,7 @@ export const MOVES = [
   { name: "legstretch", face: .7, keys: [[0, R0], [1.1, LEG.quadA], [2.8, LEG.quadA], [3.6, R0], [4.4, LEG.quadB], [6.1, LEG.quadB], [7.1, R0], [8.3, LEG.fold], [10, LEG.fold], [11.2, R0], [12.2, LEG.lungeA], [13.4, LEG.lungeA], [14.6, LEG.lungeB], [15.8, LEG.lungeB], [17, R0]] },
   { name: "pullup", air: true, props: ["bar"], face: .1, keys: [[0, R0], [1, PULL.hang], [1.6, PULL.hang], [2.5, PULL.top], [2.9, PULL.top], [3.8, PULL.hang], [4.1, PULL.hang], [5, PULL.top], [5.4, PULL.top], [6.3, PULL.hang], [6.6, PULL.hang], [7.5, PULL.top], [7.9, PULL.top], [8.9, PULL.hang], [9.3, PULL.hang], [10.3, R0]] },
   { name: "squat", spine: .15, face: .55, keys: [[0, R0], [1.2, SQ.down], [1.6, SQ.down], [2.6, R0], [3.8, SQ.down], [4.2, SQ.down], [5.2, R0], [6.4, SQ.down], [6.8, SQ.down], [7.8, R0]] },
-  { name: "deadlift", spine: .08, stiff: true, face: 1.05, keys: deadliftKeys() },
+  { name: "deadlift", spine: .08, stiff: true, face: 1.05, tool: { mid: true }, keys: deadliftKeys() },
   { name: "backsquat", spine: .1, stiff: true, face: .7, keys: backSquatKeys() },
   { name: "track", fist: .4, face: 1.15, keys: trackKeys() },
   { name: "swimming", air: true, water: true, face: .6, dist: 6.2, keys: swimKeys() },
@@ -505,14 +505,15 @@ function spot(m, e, t) {
   return c[k] || (c[k] = add(apply(matrices(poseAt(m, t, 1, true, !LEG_BONE.test(e.bone)))[BONE[e.bone]], e.pt), e.off || [0, 0, 0]));
 }
 // a two-handed tool rides the "tool" bone: its origin at hand A's grip, its x axis from hand B's grip to hand A's,
-// its z axis toward the body's front (rolled about x by tool.roll)
+// its z axis toward the body's front (rolled about x by tool.roll); tool.mid puts the origin halfway between the grips
+// (a barbell, built about its centre)
 function toolAt(m, p) {
   const M = matrices(p), T = m.tool, a = apply(M[BONE.handA], T.a || HAND_A), b = apply(M[BONE.handB], T.b || HAND_B);
   const n = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, x = n(a.map((v, i) => v - b[i]));
   const f = [M[0][8], M[0][9], M[0][10]], d = f[0] * x[0] + f[1] * x[1] + f[2] * x[2];
   let z = n(f.map((v, i) => v - d * x[i])), y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
   if (T.roll) { const c = Math.cos(T.roll), s = Math.sin(T.roll), y2 = y.map((v, i) => c * v + s * z[i]); z = z.map((v, i) => c * v - s * y[i]); y = y2; }
-  p.tool = eulerXYZ([0, 1, 2].map(r => [x[r], y[r], z[r]])); p.toolAt = a;
+  p.tool = eulerXYZ([0, 1, 2].map(r => [x[r], y[r], z[r]])); p.toolAt = T.mid ? a.map((v, i) => (v + b[i]) / 2) : a;
 }
 // where the ball is: on a hop it flies a real arc (straight across, a parabola up and down)
 function ballAt(m, t) {
@@ -591,6 +592,24 @@ export function poseAt(m, t, amt = 1, noBall = false, raw = false) {
     for (const [b, v, r] of GROUND_PTS) { if (!m.air && /^foot/.test(b)) continue; const y = apply(M[BONE[b]], v)[1] - r; if (y < low) low = y; }
     const K = .012, dip = -low, lift = dip <= 0 ? 0 : dip < 2 * K ? dip * dip / (4 * K) : dip - K;
     if (lift > 0) { const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + lift, a[2]]; }
+  }
+  // standing on a board (m.deck: the deck's top above the board's origin and its half length and width): a foot over
+  // the deck stands on it, so the body rises by the deck's height, and a foot off it (the pushing foot) still reaches
+  // the ground. How "over" a foot is fades across the deck's edge, so stepping on and off doesn't jolt
+  if (m.deck && !noBall) {
+    const D = m.deck, b = ballAt(m, t) || [0, 0, 0], top = b[1] + D.h, M = matrices(p), R = M[BONE.root];
+    const F = ["A", "B"].map(sd => {
+      const Fm = M[BONE["foot" + sd]], h = apply(Fm, HEEL[sd]), q = apply(Fm, TOE[sd]), cx = (h[0] + q[0]) / 2 - b[0], cz = (h[2] + q[2]) / 2 - b[2];
+      const w = sm((D.x - Math.abs(cx)) / .05) * sm((D.z - Math.abs(cz)) / .05);
+      return { sd, w, d: top - (Math.min(h[1], q[1]) - HEEL.A[1]) };
+    });
+    const need = edge * Math.max(0, ...F.map(f => f.w * f.d));   // (none at the move's ends, which start and end at rest)
+    if (need > 1e-4) {
+      const keep = {}; for (const f of F) if (f.w < .999) keep[f.sd] = { an: ankleOf(R, f.sd, p["thigh" + f.sd] || [0, 0, 0], p["shin" + f.sd] || [0, 0, 0]), w: f.w };
+      const a = p.at || [0, 0, 0]; p.at = [a[0], a[1] + need, a[2]];
+      const R2 = matrices(p)[BONE.root];
+      for (const sd in keep) { const { an, w } = keep[sd]; reachAnkle(p, R2, sd, [an[0], Math.max(an[1] + need * w, BONES[FOOT_ROW[sd]].at[1] - .01), an[2]]); }
+    }
   }
   // planted feet stay put: a foot on the floor is pinned where it landed and the leg reaches for it
   // (not on skis, skates or a board, where a foot is meant to glide, nor in the air)
@@ -722,6 +741,28 @@ function lockFeet(m, p, edge) {
     q = [th[0] + (q[0] - th[0]) * give, th[2] + (q[1] - th[2]) * give, sh[0] + (q[2] - sh[0]) * give];
     p["thigh" + sd] = [q[0], th[1], q[1]]; p["shin" + sd] = [q[2], sh[1], sh[2]];
   }
+}
+// the leg reaches for an ankle position: damped Gauss-Newton on the hip's swing (forward, sideways) and the knee
+function reachAnkle(p, R, sd, goal) {
+  const th = (p["thigh" + sd] || [0, 0, 0]).slice(), sh = (p["shin" + sd] || [0, 0, 0]).slice();
+  const get = q => ankleOf(R, sd, [q[0], th[1], q[1]], [q[2], sh[1], sh[2]]);
+  { // (kept softly within the leg's reach, so an out-of-reach goal never snaps the knee straight)
+    const ha = BONES[BONE["thigh" + sd]].at, hip = apply(R, ha), fa = BONES[FOOT_ROW[sd]].at, L = Math.hypot(ha[0] - fa[0], ha[1] - fa[1], ha[2] - fa[2]);
+    const an = get([th[0], th[2], sh[0]]), dRaw = Math.hypot(an[0] - hip[0], an[1] - hip[1], an[2] - hip[2]), dGoal = Math.hypot(goal[0] - hip[0], goal[1] - hip[1], goal[2] - hip[2]);
+    const over = dGoal - Math.max(.95 * L, dRaw), dOk = over > 0 ? dGoal - over * over / (over + .03) : dGoal;
+    for (let k = 0; k < 3; k++) goal[k] = hip[k] + (goal[k] - hip[k]) * dOk / dGoal;
+  }
+  let q = [th[0], th[2], sh[0]];
+  for (let it = 0; it < 10; it++) {
+    const f = get(q), e = [goal[0] - f[0], goal[1] - f[1], goal[2] - f[2]];
+    if (Math.hypot(...e) < 2e-4) break;
+    const J = [0, 1, 2].map(j => { const d = q.slice(); d[j] += 1e-4; const g = get(d); return [(g[0] - f[0]) / 1e-4, (g[1] - f[1]) / 1e-4, (g[2] - f[2]) / 1e-4]; });
+    const A = [0, 1, 2].map(i => [0, 1, 2].map(j => J[i][0] * J[j][0] + J[i][1] * J[j][1] + J[i][2] * J[j][2] + (i === j ? 4e-3 : 0)));
+    const bv = [0, 1, 2].map(i => J[i][0] * e[0] + J[i][1] * e[1] + J[i][2] * e[2]);
+    const dq = solve3(A, bv), big = Math.max(...dq.map(Math.abs)), sc = big > .25 ? .25 / big : 1; q = q.map((v, i) => v + dq[i] * sc);
+    q[2] = Math.max(.02, q[2]);
+  }
+  p["thigh" + sd] = [q[0], th[1], q[1]]; p["shin" + sd] = [q[2], sh[1], sh[2]];
 }
 function solve3(A, b) {
   const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);

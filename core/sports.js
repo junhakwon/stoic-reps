@@ -324,8 +324,8 @@ export function sportMoves(h) {
 
   // ---------- skateboarding: two pushes, then an ollie ----------
   {
-    const ON = { thighA: [-.05, 0, .35], shinA: [.15, 0, 0], at: [0, .02, 0] };
-    const PUSH1 = P(ON, { thighA: [-.25, 0, .3], shinA: [.55, 0, 0], thighB: B([-.35, 0, -.05]), shinB: B([.45, 0, 0]), at: [.05, -.08, 0], torso: [.25, .9, 0], head: [-.1, -.9, 0], armA: [-.3, 0, .45], armB: B([-.2, 0, .45]) });
+    const ON = { thighA: [-.05, 0, .17], shinA: [.15, 0, 0], at: [0, .02, 0] };   // (the front foot over the front truck)
+    const PUSH1 = P(ON, { thighA: [-.6, 0, .15], shinA: [1.2, 0, 0], thighB: B([-.62, 0, -.05]), shinB: B([.5, 0, 0]), at: [.05, -.08, 0], torso: [.25, .9, 0], head: [-.1, -.9, 0], armA: [-.3, 0, .45], armB: B([-.2, 0, .45]) });
     const PUSH2 = P(PUSH1, { thighB: B([.55, 0, -.05]), shinB: B([.25, 0, 0]) });
     const RIDE = P({ thighA: [-.2, 0, .32], shinA: [.4, 0, 0], thighB: B([-.2, 0, .32]), shinB: B([.4, 0, 0]) }, { at: [0, -.01, 0], torso: [.2, .85, 0], head: [-.1, -.9, 0], armA: [-.3, 0, .5], foreA: [-.4, 0, 0], armB: B([-.3, 0, .5]), foreB: B([-.4, 0, 0]) });
     const CROUCH = P(RIDE, { thighA: [-.85, 0, .3], shinA: [1.4, 0, 0], thighB: B([-.85, 0, .3]), shinB: B([1.4, 0, 0]), at: [0, -.3, 0], torso: [.5, .85, 0], armA: [.3, 0, .4], armB: B([.3, 0, .4]) });
@@ -334,8 +334,8 @@ export function sportMoves(h) {
     const LAND = P(CROUCH, { at: [0, -.22, 0] });
     const to = 4.9;
     const keys = [[0, R0], [.9, ON], [1.3, PUSH1], [1.65, PUSH2], [2.0, PUSH1], [2.35, PUSH2], [2.7, RIDE], [3.6, RIDE], [4.3, CROUCH], [4.55, CROUCH], [to, POP], [to + .22, AIR], [to + .45, P(RIDE, { at: [0, .05, 0] })], [to + .62, LAND], [to + 1.4, RIDE], [to + 2.6, R0]];
-    const deck = [0, 0, -.02];
-    out.push({ name: "skateboarding", glide: true, props: ["skate"], face: .2, keys,
+    const deck = [0, 0, .07];   // (under the feet: the stance stands a little forward of the hips)
+    out.push({ name: "skateboarding", glide: true, props: ["skate"], face: .2, deck: { h: .115, x: .42, z: .15 }, keys,
       hops: [[0, deck, to - .05, deck, 0], [to - .05, deck, to + .45, deck, .38]], ballSpin: [[0, [0, 0, 0]], [to - .05, [0, 0, 0]], [to + .05, [0, 0, .35]], [to + .3, [0, 0, -.05]], [to + .45, [0, 0, 0]]] });
   }
 
@@ -589,7 +589,7 @@ export function sportMoves(h) {
     const OVER = P(sym({ arm: [-3.0, 0, .04], fore: [0, 0, 0], thigh: [0, 0, .1] }), { at: [0, -.01, 0] });
     const keys = [[0, P(R0, { "~barbell": 0 })], [1.3, P(FLOOR, { "~barbell": 1 })], [2.0, FLOOR], [2.55, KNEE], [2.85, EXT], [3.15, CATCH], [3.6, CATCH], [4.7, STAND], [5.4, STAND], [5.75, DIP], [5.95, P(STAND, { at: [0, .04, 0] })],
       [6.2, SPLIT], [6.8, SPLIT], [7.4, P(OVER, { at: [0, -.03, 0] })], [8.4, OVER], [9.2, STAND], [9.9, EXT], [10.6, KNEE], [11.2, FLOOR], [11.7, P(FLOOR, { "~barbell": 0 })], [12.9, R0]];
-    out.push({ name: "weightlifting", spine: .1, stiff: true, face: .7, keys });
+    out.push({ name: "weightlifting", spine: .1, stiff: true, face: .7, tool: { mid: true }, keys });
   }
 
   // ---------- shot put: the shot at the neck, the crouch and drive, the put, the reverse ----------

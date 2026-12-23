@@ -307,8 +307,9 @@ const PROP_GEO = [
   { e: [0, 0, 0], r: [.0335, .0335, .0335], prop: "tball", bn: "ball", n: 260, tint: 6 },
   ...chain(tennisSeam(.0345), .0012, { prop: "tball", bn: "ball", tint: 3 }, 700),
   ...football([0, 0, 0], "ffly", "ball"),
-  // the deadlift's bar rides hand A and reaches across to hand B; the back squat's rests on the upper back
-  ...barbell(at(-.386, 0, 0), "barbell", "prop"),
+  // the deadlift's and the clean's bar runs from hand to hand (the "tool" bone, set from both grips each frame, so it
+  // sits in both palms however the arms move); the back squat's rests on the upper back
+  ...barbell([0, 0, 0], "barbell", "tool"),
   ...barbell([0, 1.5, -.12], "bbsq", "chest"),
   { disk: [0, 1.03, -.05], R: [.8, 1.5], plane: "xz", prop: "water", bn: "world", n: 1600, alpha: .3, tint: 2 },
 ];

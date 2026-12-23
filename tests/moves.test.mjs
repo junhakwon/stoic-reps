@@ -156,3 +156,22 @@ test("nothing sinks into the floor (water sports aside)", async () => {
     assert.ok(worst > -.03, `${m.name}: ${(worst * 100).toFixed(1)} cm into the floor at ${wt.toFixed(2)} s`);
   }
 });
+
+test("skateboarding: the rider stands on the deck, and the pushing foot reaches the ground", async () => {
+  const M = await import("../core/moves.js");
+  const m = M.MOVES.find(x => x.name === "skateboarding");
+  const sole = (W, s) => { const F = W[M.BONE["foot" + s]]; return Math.min(M.apply(F, M.HEEL[s])[1], M.apply(F, M.TOE[s])[1]) - M.HEEL.A[1]; };
+  for (let t = 2.8; t < 3.6; t += .1) { const W = M.matrices(M.poseAt(m, t)); for (const s of ["A", "B"]) assert.ok(Math.abs(sole(W, s) - m.deck.h) < .02, `foot ${s} at ${t.toFixed(1)}: ${sole(W, s).toFixed(3)}`); }
+  let low = 9; for (let t = 1.3; t < 2.4; t += .02) low = Math.min(low, sole(M.matrices(M.poseAt(m, t)), "B"));
+  assert.ok(low < .02, `the push never reaches the ground (${low.toFixed(3)})`);
+});
+test("the barbell runs from hand to hand", async () => {
+  const M = await import("../core/moves.js");
+  for (const n of ["deadlift", "weightlifting"]) {
+    const m = M.MOVES.find(x => x.name === n);
+    for (let t = 1.5; t < M.duration(m) - 1.5; t += .25) {
+      const p = M.poseAt(m, t), W = M.matrices(p), a = M.apply(W[M.BONE.handA], M.HAND_A), b = M.apply(W[M.BONE.handB], M.HAND_B), c = M.apply(W[M.BONE.tool], [0, 0, 0]);
+      assert.ok(Math.hypot(...c.map((v, i) => v - (a[i] + b[i]) / 2)) < 1e-6, `${n} at ${t}`);
+    }
+  }
+});
